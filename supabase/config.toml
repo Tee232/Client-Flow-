@@ -1,0 +1,7 @@
+project_id = "clientflow"
+
+[functions.create-invitation]
+verify_jwt = true
+
+[functions.accept-invitation]
+verify_jwt = false

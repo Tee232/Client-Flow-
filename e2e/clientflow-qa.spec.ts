@@ -1,0 +1,279 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const VIEWPORTS = [
+  { name: 'desktop', width: 1280, height: 800 },
+  { name: 'tablet', width: 768, height: 1024 },
+  { name: 'mobile', width: 390, height: 844 },
+] as const;
+
+async function loginAs(page: Page, email: string, password = 'Password123!') {
+  await page.goto('/login');
+  await page.getByLabel(/^Email address/i).fill(email);
+  await page.getByLabel(/^Password/i).fill(password);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+}
+
+async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(
+    scrollWidth,
+    `Horizontal overflow detected at ${contextLabel}: scrollWidth=${scrollWidth}, clientWidth=${clientWidth}`
+  ).toBeLessThanOrEqual(clientWidth);
+}
+
+test.describe('Stage 8 Functional, Permission, Responsive & Theme QA', () => {
+  test('enforces auth validation, login error, password recovery, and logout (AC-01, AC-02, AC-03, AC-03b, AC-21, AC-22)', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    // AC-03: Unauthenticated redirect
+    await page.goto('/dashboard');
+    await expect(page.getByRole('heading', { name: 'Sign in to ClientFlow' })).toBeVisible();
+
+    // Empty form validation
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await expect(page.getByText('Email address is required.')).toBeVisible();
+    await expect(page.getByText('Password is required.')).toBeVisible();
+
+    // AC-02: Invalid credentials
+    await page.getByLabel(/^Email address/i).fill('owner@clientflow.studio');
+    await page.getByLabel(/^Password/i).fill('WrongPass123!');
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await expect(page.getByRole('alert')).toContainText('Invalid email or password.');
+
+    // AC-03b: Forgot password & reset password simulated flow
+    await page.getByRole('link', { name: 'Forgot password?' }).click();
+    await expect(page.getByRole('heading', { name: 'Forgot password' })).toBeVisible();
+    await page.getByLabel(/^Email address/i).fill('member@clientflow.studio');
+    await page.getByRole('button', { name: 'Send reset link' }).click();
+    await expect(page.getByText('Recovery instructions sent')).toBeVisible();
+
+    await page.getByRole('link', { name: /Continue to Reset Password/i }).click();
+    await expect(page.getByRole('heading', { name: 'Reset password' })).toBeVisible();
+    await page.getByLabel(/^New password/i).fill('Password123!');
+    await page.getByLabel(/^Confirm new password/i).fill('Password123!');
+    await page.getByRole('button', { name: 'Update password' }).click();
+    await expect(page.getByText('Password updated')).toBeVisible();
+
+    // AC-01, AC-21, AC-22: Login & Logout
+    await loginAs(page, 'owner@clientflow.studio');
+    await page.getByRole('link', { name: 'Account' }).first().click();
+    await expect(page.getByRole('heading', { name: 'Account' })).toBeVisible();
+    await expect(page.getByText('owner@clientflow.studio')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Log out' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in to ClientFlow' })).toBeVisible();
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('validates Owner project lifecycle across Dashboard, List/Board views, and Project Details (AC-04, AC-05, AC-06)', async ({
+    page,
+  }) => {
+    await loginAs(page, 'owner@clientflow.studio');
+
+    await expect(page.getByText(/Welcome back, Alex/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Create project' })).toBeVisible();
+
+    // Create project from Projects page
+    await page.getByRole('link', { name: 'Projects' }).first().click();
+    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Create project' }).click();
+    await expect(page.getByRole('dialog', { name: 'Create project' })).toBeVisible();
+
+    await page.getByLabel(/^Project name/i).fill('Playwright Brand Audit');
+    await page.getByLabel(/^Client name/i).fill('Vanguard Co');
+    await page.getByLabel(/^Progress/i).fill('40');
+    await page.getByLabel(/^Due date/i).fill('2026-12-28');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Create project' })
+      .click();
+
+    await expect(page.getByRole('link', { name: 'Playwright Brand Audit' })).toBeVisible();
+
+    // Board view consistency
+    await page.getByRole('button', { name: 'Board' }).click();
+    await expect(page.getByLabel('Project board view')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Playwright Brand Audit' })).toBeVisible();
+
+    // Project details persistence
+    await page.getByRole('link', { name: 'Playwright Brand Audit' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Playwright Brand Audit' })
+    ).toBeVisible();
+
+    await page.getByLabel(/^Progress/i).fill('75');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('Project updated')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByText('75%')).toBeVisible();
+  });
+
+  test('validates Team Member restrictions and Owner invitation lifecycle (AC-07 to AC-16)', async ({
+    page,
+  }) => {
+    // 1. Owner creates and revokes / accepts simulated invitations
+    await loginAs(page, 'owner@clientflow.studio');
+    await page.getByRole('link', { name: 'Team' }).first().click();
+    await expect(page.getByRole('button', { name: 'Invite member' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Invite member' }).click();
+    await expect(page.getByRole('heading', { name: 'Invite Member' })).toBeVisible();
+
+    await page.getByLabel(/^Invitee email address/i).fill('revoke.test@agency.com');
+    await page.getByRole('button', { name: 'Send invitation' }).click();
+    await expect(page.getByText('Invitation created', { exact: true })).toBeVisible();
+
+    await page.getByLabel(/^Invitee email address/i).fill('accept.test@agency.com');
+    await page.getByRole('button', { name: 'Send invitation' }).click();
+    await expect(page.getByText('accept.test@agency.com', { exact: true })).toBeVisible();
+
+    const acceptHref = await page
+      .getByRole('link', { name: /Open \/invitations\/accept/i })
+      .getAttribute('href');
+    expect(acceptHref).toBeTruthy();
+
+    // Revoke first invitation on /team
+    await page.getByRole('link', { name: /Back to team/i }).click();
+    await expect(
+      page.getByRole('cell', { name: 'revoke.test@agency.com', exact: true })
+    ).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Revoke invitation for revoke.test@agency.com' })
+      .click();
+    await expect(page.getByText('Revoked', { exact: true })).toBeVisible();
+
+    // Accept second invitation via /invitations/accept
+    await page.goto(acceptHref!);
+    await expect(page.getByText('accept.test@agency.com', { exact: true })).toBeVisible();
+    await page.getByLabel(/^Full name/i).fill('Casey Brooks');
+    await page.getByLabel(/^Create password/i).fill('Password123!');
+    await page.getByRole('button', { name: 'Accept invitation' }).click();
+    await expect(page.getByText('Invitation accepted')).toBeVisible();
+
+    // Newly accepted Team Member can log in and is subject to Member restrictions
+    await page.evaluate(() => localStorage.removeItem('clientflow-preview-auth'));
+    await loginAs(page, 'accept.test@agency.com', 'Password123!');
+    await expect(page.getByText(/Welcome back, Casey/i)).toBeVisible();
+
+    // Switch to seeded Team Member account and verify restrictions
+    await page.evaluate(() => localStorage.removeItem('clientflow-preview-auth'));
+    await loginAs(page, 'member@clientflow.studio');
+
+    // Dashboard hides Create project
+    await expect(page.getByRole('button', { name: 'Create project' })).toHaveCount(0);
+
+    // Projects: assigned project editable, unassigned read-only
+    await page.getByRole('link', { name: 'Projects' }).first().click();
+    await expect(page.getByRole('button', { name: 'Create project' })).toHaveCount(0);
+
+    await page.getByRole('link', { name: 'Brand Identity Refresh' }).click();
+    await expect(page.getByLabel(/^Project name/i)).toBeDisabled();
+    await expect(page.getByLabel(/^Status/i)).toBeEnabled();
+
+    await page.getByRole('link', { name: /Back to projects/i }).click();
+    await page.getByRole('link', { name: 'Q1 Product Launch Deck' }).click();
+    await expect(page.getByText(/Read-only view/i)).toBeVisible();
+
+    // Team page hides Invite member & Invitations list
+    await page.getByRole('link', { name: 'Team' }).first().click();
+    await expect(page.getByText('Casey Brooks')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Invite member' })).toHaveCount(0);
+    await expect(page.getByText(/Invitations \(/i)).toHaveCount(0);
+
+    // AC-16: Direct URL access to /team/invitations/new is denied
+    await page.goto('/team/invitations/new');
+    await expect(page.getByRole('heading', { name: 'Team' })).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('Access denied');
+  });
+
+  for (const vp of VIEWPORTS) {
+    test(`checks responsive layout and Light/Dark themes at ${vp.name} (${vp.width}x${vp.height})`, async ({
+      page,
+    }) => {
+      const consoleErrors: string[] = [];
+      const pageErrors: string[] = [];
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') consoleErrors.push(msg.text());
+      });
+      page.on('pageerror', (err) => pageErrors.push(err.message));
+
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+
+      // Light mode login check
+      await page.goto('/login');
+      await page.evaluate(() => localStorage.setItem('clientflow-theme', 'light'));
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+      await assertNoHorizontalOverflow(page, `${vp.name}-light-login`);
+
+      await loginAs(page, 'owner@clientflow.studio');
+
+      const routes = [
+        '/dashboard',
+        '/projects',
+        '/projects/10000000-0000-0000-0000-000000000001',
+        '/team',
+        '/team/invitations/new',
+        '/account',
+      ];
+
+      // Check Light theme across all routes
+      for (const route of routes) {
+        await page.goto(route);
+        await assertNoHorizontalOverflow(page, `${vp.name}-light-${route}`);
+      }
+
+      // Switch to Dark theme on /account and verify persistence + overflow across key screens
+      await page.getByRole('button', { name: 'Dark' }).first().click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+      for (const route of ['/dashboard', '/projects', '/team', '/team/invitations/new']) {
+        await page.goto(route);
+        await assertNoHorizontalOverflow(page, `${vp.name}-dark-${route}`);
+      }
+
+      // Check Board view & Modal fit on mobile/tablet/desktop
+      await page.goto('/projects');
+      await page.getByRole('button', { name: 'Board' }).click();
+      await assertNoHorizontalOverflow(page, `${vp.name}-dark-projects-board`);
+
+      await page.getByRole('button', { name: 'Create project' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Create project' });
+      await expect(dialog).toBeVisible();
+      const box = await dialog.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.width).toBeLessThanOrEqual(vp.width);
+      await page.getByRole('button', { name: 'Close modal' }).click();
+
+      // Verify mobile/tablet drawer navigation works cleanly
+      if (vp.width < 1024) {
+        await page.getByRole('button', { name: 'Open navigation menu' }).click();
+        await expect(
+          page.getByRole('complementary', { name: 'Mobile navigation' })
+        ).toBeVisible();
+        await page.getByRole('button', { name: 'Close navigation menu' }).click();
+      }
+
+      expect(consoleErrors).toEqual([]);
+      expect(pageErrors).toEqual([]);
+    });
+  }
+});

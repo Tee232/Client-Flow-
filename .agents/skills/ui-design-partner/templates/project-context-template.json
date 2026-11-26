@@ -1,0 +1,52 @@
+{
+  "project": {
+    "name": "",
+    "status": "discovery",
+    "product_description": "",
+    "business_problem": "",
+    "usp": "",
+    "industry_market": "",
+    "target_audience": [],
+    "design_objective": "",
+    "deliverables": [],
+    "platforms": [],
+    "viewports": []
+  },
+  "brand": {
+    "guide_supplied": null,
+    "logo": null,
+    "typography": {},
+    "colours": {},
+    "existing_design_system": null
+  },
+  "references": [],
+  "technical": {
+    "framework": null,
+    "styling": null,
+    "component_library": null,
+    "existing_codebase": null,
+    "constraints": []
+  },
+  "design": {
+    "designer_ideas": [],
+    "proposed_visual_direction": null,
+    "approved_visual_direction": null,
+    "tokens": {},
+    "components": []
+  },
+  "decisions": {
+    "confirmed": [],
+    "proposed": [],
+    "approved": [],
+    "unknowns": [],
+    "assumptions": []
+  },
+  "progress": {
+    "current_stage": "discovery",
+    "completed_screens": [],
+    "pending_screens": [],
+    "implemented_interactions": [],
+    "qa_results": [],
+    "next_steps": []
+  }
+}
