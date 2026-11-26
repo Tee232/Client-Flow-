@@ -19,6 +19,7 @@ export class AuthError extends Error {
 const PREVIEW_STORAGE_KEY = 'clientflow-preview-auth';
 const PREVIEW_RECOVERY_KEY = 'clientflow-preview-recovery';
 const PREVIEW_ACCEPTED_USERS_KEY = 'clientflow-preview-accepted-users';
+const PREVIEW_REMEMBERED_EMAIL_KEY = 'clientflow-remembered-email';
 
 interface PreviewAccountRecord {
   user: Profile;
@@ -58,6 +59,39 @@ const INITIAL_PREVIEW_ACCOUNTS: PreviewAccountRecord[] = [
   },
   {
     user: {
+      id: '00000000-0000-0000-0000-000000000104',
+      full_name: 'Alex Morgan',
+      email: 'owner@clientflow.com',
+      created_at: '2026-01-01T00:00:00.000Z',
+    },
+    password: 'Password123!',
+    workspace: PREVIEW_WORKSPACE,
+    role: 'Owner',
+  },
+  {
+    user: {
+      id: '00000000-0000-0000-0000-000000000105',
+      full_name: 'Jordan Lee',
+      email: 'member@clientflow.com',
+      created_at: '2026-01-02T00:00:00.000Z',
+    },
+    password: 'Password123!',
+    workspace: PREVIEW_WORKSPACE,
+    role: 'Member',
+  },
+  {
+    user: {
+      id: '00000000-0000-0000-0000-000000000106',
+      full_name: 'Tolu Oyebola',
+      email: 'tolu@clientflow.com',
+      created_at: '2026-01-02T00:00:00.000Z',
+    },
+    password: 'Password123!',
+    workspace: PREVIEW_WORKSPACE,
+    role: 'Member',
+  },
+  {
+    user: {
       id: '00000000-0000-0000-0000-000000000103',
       full_name: 'Unassigned User',
       email: 'nomember@clientflow.studio',
@@ -84,7 +118,8 @@ function getAllPreviewAccounts(): PreviewAccountRecord[] {
 
 function getStoredPreviewSession(): AuthSessionData | null {
   try {
-    const raw = localStorage.getItem(PREVIEW_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(PREVIEW_STORAGE_KEY) ?? sessionStorage.getItem(PREVIEW_STORAGE_KEY);
     if (!raw) return null;
     return JSON.parse(raw) as AuthSessionData;
   } catch {
@@ -92,15 +127,46 @@ function getStoredPreviewSession(): AuthSessionData | null {
   }
 }
 
-function setStoredPreviewSession(session: AuthSessionData | null): void {
+function setStoredPreviewSession(session: AuthSessionData | null, rememberMe = true): void {
   try {
     if (session) {
-      localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(session));
+      const serialized = JSON.stringify(session);
+      if (rememberMe) {
+        localStorage.setItem(PREVIEW_STORAGE_KEY, serialized);
+        sessionStorage.removeItem(PREVIEW_STORAGE_KEY);
+      } else {
+        sessionStorage.setItem(PREVIEW_STORAGE_KEY, serialized);
+        localStorage.removeItem(PREVIEW_STORAGE_KEY);
+      }
     } else {
       localStorage.removeItem(PREVIEW_STORAGE_KEY);
+      sessionStorage.removeItem(PREVIEW_STORAGE_KEY);
     }
   } catch {
     // Ignore storage errors in restricted environments
+  }
+}
+
+/**
+ * Returns the remembered work email address if the user opted in previously.
+ */
+export function getRememberedEmail(): string {
+  try {
+    return localStorage.getItem(PREVIEW_REMEMBERED_EMAIL_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function persistRememberedEmail(email: string, rememberMe: boolean): void {
+  try {
+    if (rememberMe) {
+      localStorage.setItem(PREVIEW_REMEMBERED_EMAIL_KEY, email);
+    } else {
+      localStorage.removeItem(PREVIEW_REMEMBERED_EMAIL_KEY);
+    }
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -186,7 +252,8 @@ export async function getCurrentSession(): Promise<AuthSessionData | null> {
  */
 export async function signInWithPassword(
   email: string,
-  password: string
+  password: string,
+  rememberMe = true
 ): Promise<AuthSessionData> {
   const normalizedEmail = email.trim().toLowerCase();
 
@@ -207,9 +274,12 @@ export async function signInWithPassword(
       role: match.role,
       hasActiveMembership: Boolean(match.workspace && match.role),
     };
-    setStoredPreviewSession(session);
+    setStoredPreviewSession(session, rememberMe);
+    persistRememberedEmail(normalizedEmail, rememberMe);
     return session;
   }
+
+  persistRememberedEmail(normalizedEmail, rememberMe);
 
   const supabase = getSupabaseClient();
   const { data, error } = await supabase.auth.signInWithPassword({
@@ -263,6 +333,20 @@ export async function updatePassword(newPassword: string): Promise<void> {
         );
         if (account) {
           account.password = newPassword;
+        }
+        const rawAccepted = localStorage.getItem(PREVIEW_ACCEPTED_USERS_KEY);
+        if (rawAccepted) {
+          const accepted = JSON.parse(rawAccepted) as PreviewAccountRecord[];
+          let changed = false;
+          for (const item of accepted) {
+            if (item.user.email.toLowerCase() === recoveryEmail) {
+              item.password = newPassword;
+              changed = true;
+            }
+          }
+          if (changed) {
+            localStorage.setItem(PREVIEW_ACCEPTED_USERS_KEY, JSON.stringify(accepted));
+          }
         }
         sessionStorage.removeItem(PREVIEW_RECOVERY_KEY);
       }

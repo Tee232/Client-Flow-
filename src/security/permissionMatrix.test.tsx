@@ -92,7 +92,7 @@ describe('Stage 7 Security & Permission Matrix Verification', () => {
       cleanup();
       renderRoute(route);
       expect(
-        await screen.findByRole('heading', { name: 'Sign in to ClientFlow' })
+        await screen.findByRole('heading', { name: 'Welcome back' })
       ).toBeInTheDocument();
     }
   });

@@ -1,9 +1,11 @@
 import { Calendar } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { isProjectOverdue } from '../../services/projectService';
 import type { Project, ProjectStatus } from '../../types';
 import { Card, StatusBadge } from '../ui';
-import { formatProjectDate, getAssigneeInitials } from './ProjectListView';
+import { MemberAvatarStack } from './MemberAvatarStack';
+import { formatProjectDate } from './ProjectListView';
 
 const BOARD_STATUSES: ProjectStatus[] = [
   'Not started',
@@ -13,10 +15,25 @@ const BOARD_STATUSES: ProjectStatus[] = [
   'On hold',
 ];
 
+export interface ProjectBoardViewProps {
+  projects: Project[];
+  isOwner?: boolean;
+  onStatusChange?: (project: Project, newStatus: ProjectStatus) => void;
+}
+
 /**
- * Displays workspace projects grouped by status columns in a horizontal board view.
+ * Five-column Kanban board grouped by project status, supporting drag-and-drop
+ * and accessible status movement for Workspace Owners.
  */
-export function ProjectBoardView({ projects }: { projects: Project[] }) {
+export function ProjectBoardView({
+  projects,
+  isOwner = false,
+  onStatusChange,
+}: ProjectBoardViewProps) {
+  const navigate = useNavigate();
+  const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<ProjectStatus | null>(null);
+
   return (
     <div
       className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5"
@@ -24,12 +41,36 @@ export function ProjectBoardView({ projects }: { projects: Project[] }) {
     >
       {BOARD_STATUSES.map((status) => {
         const columnProjects = projects.filter((p) => p.status === status);
+        const isHighlighted = dragOverColumn === status;
 
         return (
           <section
             key={status}
             aria-label={`${status} column`}
-            className="flex flex-col rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface-secondary)]/65 p-3"
+            onDragOver={(e) => {
+              if (!isOwner || !onStatusChange) return;
+              e.preventDefault();
+              if (dragOverColumn !== status) setDragOverColumn(status);
+            }}
+            onDragLeave={() => {
+              if (dragOverColumn === status) setDragOverColumn(null);
+            }}
+            onDrop={(e) => {
+              if (!isOwner || !onStatusChange) return;
+              e.preventDefault();
+              setDragOverColumn(null);
+              const projectId = e.dataTransfer.getData('text/plain') || draggedProjectId;
+              setDraggedProjectId(null);
+              const targetProject = projects.find((p) => p.id === projectId);
+              if (targetProject && targetProject.status !== status) {
+                onStatusChange(targetProject, status);
+              }
+            }}
+            className={`flex flex-col rounded-[var(--radius-card)] border p-3 transition-colors duration-150 ${
+              isHighlighted
+                ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)]/40'
+                : 'border-[var(--color-border)] bg-[var(--color-surface-secondary)]/65'
+            }`}
           >
             <div className="mb-3 flex items-center justify-between gap-2 px-1">
               <StatusBadge status={status} />
@@ -47,7 +88,24 @@ export function ProjectBoardView({ projects }: { projects: Project[] }) {
                 columnProjects.map((project) => {
                   const overdue = isProjectOverdue(project);
                   return (
-                    <Card key={project.id} className="p-4">
+                    <Card
+                      key={project.id}
+                      draggable={isOwner && Boolean(onStatusChange)}
+                      onDragStart={(e) => {
+                        setDraggedProjectId(project.id);
+                        e.dataTransfer.setData('text/plain', project.id);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedProjectId(null);
+                        setDragOverColumn(null);
+                      }}
+                      onClick={(e) => {
+                        const target = e.target as HTMLElement;
+                        if (target.closest('a, button, select')) return;
+                        navigate(`/projects/${project.id}`);
+                      }}
+                      className="cursor-pointer p-4 transition-colors hover:border-[var(--color-primary)]/45"
+                    >
                       <div className="flex items-start justify-between gap-2">
                         <Link
                           to={`/projects/${project.id}`}
@@ -61,6 +119,11 @@ export function ProjectBoardView({ projects }: { projects: Project[] }) {
                         {project.client_name}
                       </p>
 
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        <StatusBadge status={project.status} />
+                        {overdue && <StatusBadge status="Overdue" />}
+                      </div>
+
                       <div className="mt-3 flex items-center gap-2">
                         <div
                           className="h-1.5 flex-1 overflow-hidden rounded-[var(--radius-pill)] bg-[var(--color-surface-secondary)]"
@@ -71,13 +134,17 @@ export function ProjectBoardView({ projects }: { projects: Project[] }) {
                           aria-label={`${project.name} progress`}
                         >
                           <div
-                            className="h-full rounded-[var(--radius-pill)] bg-[var(--color-primary)]"
+                            className={`h-full rounded-[var(--radius-pill)] ${
+                              project.progress >= 100
+                                ? 'bg-[var(--color-success)]'
+                                : 'bg-[var(--color-primary)]'
+                            }`}
                             style={{
                               width: `${Math.min(100, Math.max(0, project.progress))}%`,
                             }}
                           />
                         </div>
-                        <span className="text-[11px] font-semibold text-[var(--color-text-secondary)]">
+                        <span className="text-[11px] font-semibold tabular-nums text-[var(--color-text-secondary)]">
                           {project.progress}%
                         </span>
                       </div>
@@ -88,21 +155,31 @@ export function ProjectBoardView({ projects }: { projects: Project[] }) {
                           <span>{formatProjectDate(project.due_date)}</span>
                         </span>
 
-                        {overdue ? (
-                          <StatusBadge status="Overdue" />
-                        ) : project.assignee_name ? (
-                          <span
-                            title={project.assignee_name}
-                            className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--color-primary-subtle)] text-[10px] font-bold text-[var(--color-primary)]"
-                          >
-                            {getAssigneeInitials(project.assignee_name)}
-                          </span>
-                        ) : (
-                          <span className="text-[11px] text-[var(--color-text-muted)]">
-                            Unassigned
-                          </span>
-                        )}
+                        <MemberAvatarStack members={project.assigned_members} maxVisible={2} />
                       </div>
+
+                      {isOwner && onStatusChange && (
+                        <div className="mt-3 border-t border-[var(--color-border)] pt-2.5">
+                          <label className="sr-only" htmlFor={`move-${project.id}`}>
+                            Move {project.name} status
+                          </label>
+                          <select
+                            id={`move-${project.id}`}
+                            aria-label={`Move ${project.name} to status`}
+                            value={project.status}
+                            onChange={(e) =>
+                              onStatusChange(project, e.target.value as ProjectStatus)
+                            }
+                            className="h-8 w-full rounded-[var(--radius-xs)] border border-[var(--color-border)] bg-[var(--color-surface-secondary)] px-2 text-[12px] font-medium text-[var(--color-text-primary)] cursor-pointer"
+                          >
+                            {BOARD_STATUSES.map((opt) => (
+                              <option key={opt} value={opt}>
+                                Move to: {opt}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                     </Card>
                   );
                 })

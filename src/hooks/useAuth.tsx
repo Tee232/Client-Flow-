@@ -25,7 +25,7 @@ interface AuthContextValue {
   user: Profile | null;
   workspace: Workspace | null;
   role: WorkspaceRole | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
   logout: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<void>;
@@ -81,8 +81,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const nextSession = await signInWithPassword(email, password);
+  const login = useCallback(async (email: string, password: string, rememberMe = true) => {
+    const nextSession = await signInWithPassword(email, password, rememberMe);
     setSession(nextSession);
   }, []);
 

@@ -2,10 +2,10 @@ import { AlertCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AuthLayout } from '../components/auth/AuthLayout';
-import { Button, Card, Input, PasswordInput } from '../components/ui';
+import { Button, Checkbox, Input, PasswordInput, useToast } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { AuthError } from '../services/authService';
+import { AuthError, getRememberedEmail } from '../services/authService';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -14,11 +14,14 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  */
 export function LoginPage() {
   const { login } = useAuth();
+  const { pushToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [email, setEmail] = useState('');
+  const initialRememberedEmail = getRememberedEmail();
+  const [email, setEmail] = useState(initialRememberedEmail);
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(Boolean(initialRememberedEmail));
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -40,7 +43,7 @@ export function LoginPage() {
 
     const nextErrors: { email?: string; password?: string } = {};
     if (!email.trim()) {
-      nextErrors.email = 'Email address is required.';
+      nextErrors.email = 'Work email is required.';
     } else if (!EMAIL_PATTERN.test(email.trim())) {
       nextErrors.email = 'Enter a valid email address.';
     }
@@ -56,7 +59,12 @@ export function LoginPage() {
 
     setSubmitting(true);
     try {
-      await login(email, password);
+      await login(email, password, rememberMe);
+      pushToast({
+        title: 'Welcome back',
+        description: 'Signed in to your ClientFlow workspace.',
+        variant: 'success',
+      });
       navigate(redirectTarget, { replace: true });
     } catch (error) {
       const message =
@@ -69,30 +77,59 @@ export function LoginPage() {
     }
   };
 
+  const fillDemoAccount = (demoEmail: string) => {
+    setEmail(demoEmail);
+    setPassword('Password123!');
+    setFieldErrors({});
+    setSubmitError(null);
+  };
+
   const showPreviewHelper = !isSupabaseConfigured();
 
   return (
     <AuthLayout
-      title="Sign in to ClientFlow"
-      subtitle="Enter your workspace account credentials to continue."
+      title="Welcome back"
+      subtitle="Sign in to your ClientFlow workspace"
       footer={
         showPreviewHelper ? (
-          <Card className="p-4 text-[12px] text-[var(--color-text-secondary)]">
-            <p className="font-semibold text-[var(--color-text-primary)]">
-              Local preview mode (Supabase not configured)
-            </p>
-            <p className="mt-1">
-              Pre-created accounts (password: <code>Password123!</code>):
-            </p>
-            <ul className="mt-1.5 space-y-1">
-              <li>
-                Owner: <code>owner@clientflow.studio</code>
-              </li>
-              <li>
-                Member: <code>member@clientflow.studio</code>
-              </li>
-            </ul>
-          </Card>
+          <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface-secondary)] p-4 text-[12px] text-[var(--color-text-secondary)]">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-semibold text-[var(--color-text-primary)]">
+                Pre-created workspace accounts
+              </p>
+              <span className="text-[11px] text-[var(--color-text-secondary)]">
+                Password: <code>Password123!</code>
+              </span>
+            </div>
+
+            <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => fillDemoAccount('owner@clientflow.studio')}
+                className="flex min-h-[40px] flex-col items-start justify-center rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-left transition-colors hover:border-[var(--color-primary)] cursor-pointer"
+              >
+                <span className="font-semibold text-[var(--color-text-primary)]">
+                  Workspace Owner
+                </span>
+                <span className="truncate text-[11px] text-[var(--color-text-secondary)]">
+                  owner@clientflow.studio
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fillDemoAccount('member@clientflow.studio')}
+                className="flex min-h-[40px] flex-col items-start justify-center rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-left transition-colors hover:border-[var(--color-primary)] cursor-pointer"
+              >
+                <span className="font-semibold text-[var(--color-text-primary)]">
+                  Team Member
+                </span>
+                <span className="truncate text-[11px] text-[var(--color-text-secondary)]">
+                  member@clientflow.studio
+                </span>
+              </button>
+            </div>
+          </div>
         ) : undefined
       }
     >
@@ -108,12 +145,17 @@ export function LoginPage() {
         )}
 
         <Input
-          label="Email address"
+          label="Work email"
           type="email"
           autoComplete="email"
           placeholder="you@agency.com"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (fieldErrors.email) {
+              setFieldErrors((prev) => ({ ...prev, email: undefined }));
+            }
+          }}
           error={fieldErrors.email}
           required
         />
@@ -123,22 +165,33 @@ export function LoginPage() {
           autoComplete="current-password"
           placeholder="Enter your password"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (fieldErrors.password) {
+              setFieldErrors((prev) => ({ ...prev, password: undefined }));
+            }
+          }}
           error={fieldErrors.password}
           required
         />
 
-        <div className="flex items-center justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Checkbox
+            label="Remember me"
+            checked={rememberMe}
+            onChange={(e) => setRememberMe(e.target.checked)}
+          />
+
           <Link
             to="/forgot-password"
-            className="text-[13px] font-semibold text-[var(--color-primary)] hover:underline"
+            className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-[var(--color-primary)] hover:text-[var(--color-primary-hover)] hover:underline"
           >
             Forgot password?
           </Link>
         </div>
 
         <Button type="submit" size="lg" loading={submitting} className="w-full">
-          Log in
+          {submitting ? 'Signing in...' : 'Sign in'}
         </Button>
       </form>
     </AuthLayout>

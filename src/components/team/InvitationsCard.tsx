@@ -1,7 +1,6 @@
-import { Ban, Mail } from 'lucide-react';
-import type { Invitation } from '../../types';
+import { useMemo, useState } from 'react';
+import type { Invitation, InvitationStatus } from '../../types';
 import {
-  Badge,
   Button,
   Card,
   CardContent,
@@ -9,6 +8,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  Select,
   StatusBadge,
   Table,
   TableBody,
@@ -18,48 +18,69 @@ import {
   TableHeader,
   TableRow,
 } from '../ui';
+import { Mail } from 'lucide-react';
 
-function formatDate(isoString: string): string {
-  const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) return isoString;
-  return parsed.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
-export interface InvitationsCardProps {
+interface InvitationsCardProps {
   invitations: Invitation[];
-  revokingId: string | null;
   onRevoke: (invitation: Invitation) => void;
+  onResend: (invitation: Invitation) => void;
+  resendingId?: string | null;
 }
 
-/**
- * Owner-only workspace invitations table displaying Pending, Accepted, Expired, and Revoked states.
- */
+const INVITATION_FILTER_OPTIONS = [
+  { label: 'All statuses', value: 'All' },
+  { label: 'Pending', value: 'Pending' },
+  { label: 'Accepted', value: 'Accepted' },
+  { label: 'Expired', value: 'Expired' },
+  { label: 'Revoked', value: 'Revoked' },
+];
+
 export function InvitationsCard({
   invitations,
-  revokingId,
   onRevoke,
+  onResend,
+  resendingId,
 }: InvitationsCardProps) {
+  const [statusFilter, setStatusFilter] = useState<'All' | InvitationStatus>('All');
+
+  const filteredInvitations = useMemo(() => {
+    if (statusFilter === 'All') return invitations;
+    return invitations.filter((inv) => inv.status === statusFilter);
+  }, [invitations, statusFilter]);
+
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle>Invitations ({invitations.length})</CardTitle>
           <CardDescription>
-            Visible to Workspace Owners only. V1 invitations grant the Team Member role.
+            Track pending, accepted, expired, and revoked invitations. Resend or revoke as needed.
           </CardDescription>
+        </div>
+        <div className="w-full sm:w-48">
+          <Select
+            label="Filter by status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'All' | InvitationStatus)}
+            options={INVITATION_FILTER_OPTIONS}
+          />
         </div>
       </CardHeader>
 
       <CardContent>
-        {invitations.length === 0 ? (
+        {filteredInvitations.length === 0 ? (
           <EmptyState
             icon={<Mail className="h-5 w-5" />}
-            title="No invitations sent yet"
-            description="Invite Team Members from the Invite member page to track pending, accepted, expired, or revoked invitations."
+            title={
+              statusFilter === 'All'
+                ? 'No invitations sent yet'
+                : `No ${statusFilter.toLowerCase()} invitations`
+            }
+            description={
+              statusFilter === 'All'
+                ? 'Invite a teammate to send a 7-day single-use workspace invitation.'
+                : 'Try selecting a different invitation status filter.'
+            }
           />
         ) : (
           <TableContainer>
@@ -74,37 +95,54 @@ export function InvitationsCard({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {invitations.map((invitation) => (
-                  <TableRow key={invitation.id}>
-                    <TableCell className="font-semibold">{invitation.email}</TableCell>
-                    <TableCell>
-                      <Badge tone="neutral">Team Member</Badge>
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge status={invitation.status} />
-                    </TableCell>
-                    <TableCell className="text-[13px] text-[var(--color-text-secondary)]">
-                      {formatDate(invitation.expires_at)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {invitation.status === 'Pending' ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          loading={revokingId === invitation.id}
-                          leftIcon={<Ban className="h-4 w-4" />}
-                          onClick={() => onRevoke(invitation)}
-                          aria-label={`Revoke invitation for ${invitation.email}`}
-                          className="text-[var(--color-error-text)] hover:bg-[var(--color-error-bg)]"
-                        >
-                          Revoke
-                        </Button>
-                      ) : (
-                        <span className="text-[12px] text-[var(--color-text-muted)]">—</span>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {filteredInvitations.map((inv) => {
+                  const canResend = inv.status === 'Pending' || inv.status === 'Expired';
+                  const canRevoke = inv.status === 'Pending';
+
+                  return (
+                    <TableRow key={inv.id}>
+                      <TableCell className="font-medium text-[var(--text-primary)]">
+                        {inv.email}
+                      </TableCell>
+                      <TableCell>{inv.role}</TableCell>
+                      <TableCell>
+                        <StatusBadge status={inv.status} />
+                      </TableCell>
+                      <TableCell className="text-[var(--text-secondary)]">
+                        {new Date(inv.expires_at).toLocaleDateString()}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {canResend || canRevoke ? (
+                          <div className="inline-flex items-center justify-end gap-2">
+                            {canResend && (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                loading={resendingId === inv.id}
+                                onClick={() => onResend(inv)}
+                              >
+                                Resend
+                              </Button>
+                            )}
+                            {canRevoke && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => onRevoke(inv)}
+                              >
+                                Revoke
+                              </Button>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[var(--text-muted)]">—</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </TableContainer>

@@ -76,10 +76,70 @@ function normalizeStatus(invite: StoredPreviewInvitation): StoredPreviewInvitati
   return invite;
 }
 
+function getPreviewSeedInvitations(): StoredPreviewInvitation[] {
+  const now = Date.now();
+  const dayMs = 24 * 60 * 60 * 1000;
+
+  return [
+    {
+      id: 'inv-seed-1',
+      workspace_id: '00000000-0000-0000-0000-000000000001',
+      email: 'elena.rostova@clientflow.com',
+      role: 'Member',
+      invited_by: '00000000-0000-0000-0000-000000000101',
+      token_hash: 'seed-hash-pending-1',
+      workspace_name: 'ClientFlow Studio',
+      status: 'Pending',
+      expires_at: new Date(now + 5 * dayMs).toISOString(),
+      created_at: new Date(now - 2 * dayMs).toISOString(),
+    },
+    {
+      id: 'inv-seed-2',
+      workspace_id: '00000000-0000-0000-0000-000000000001',
+      email: 'maya.lin@clientflow.com',
+      role: 'Member',
+      invited_by: '00000000-0000-0000-0000-000000000101',
+      token_hash: 'seed-hash-accepted-2',
+      workspace_name: 'ClientFlow Studio',
+      status: 'Accepted',
+      expires_at: new Date(now - 10 * dayMs).toISOString(),
+      created_at: new Date(now - 17 * dayMs).toISOString(),
+    },
+    {
+      id: 'inv-seed-3',
+      workspace_id: '00000000-0000-0000-0000-000000000001',
+      email: 'sam.keller@clientflow.com',
+      role: 'Member',
+      invited_by: '00000000-0000-0000-0000-000000000101',
+      token_hash: 'seed-hash-expired-3',
+      workspace_name: 'ClientFlow Studio',
+      status: 'Expired',
+      expires_at: new Date(now - 4 * dayMs).toISOString(),
+      created_at: new Date(now - 11 * dayMs).toISOString(),
+    },
+    {
+      id: 'inv-seed-4',
+      workspace_id: '00000000-0000-0000-0000-000000000001',
+      email: 'chris.park@clientflow.com',
+      role: 'Member',
+      invited_by: '00000000-0000-0000-0000-000000000101',
+      token_hash: 'seed-hash-revoked-4',
+      workspace_name: 'ClientFlow Studio',
+      status: 'Revoked',
+      expires_at: new Date(now + 2 * dayMs).toISOString(),
+      created_at: new Date(now - 5 * dayMs).toISOString(),
+    },
+  ];
+}
+
 function readPreviewInvitations(): StoredPreviewInvitation[] {
   try {
     const raw = localStorage.getItem(PREVIEW_INVITATIONS_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      const seeded = getPreviewSeedInvitations();
+      localStorage.setItem(PREVIEW_INVITATIONS_KEY, JSON.stringify(seeded));
+      return seeded;
+    }
     const parsed = JSON.parse(raw) as StoredPreviewInvitation[];
     const normalized = parsed.map(normalizeStatus);
     localStorage.setItem(PREVIEW_INVITATIONS_KEY, JSON.stringify(normalized));
@@ -318,6 +378,58 @@ export async function revokeInvitation({
   }
 
   return { ...data, role: 'Member' };
+}
+
+/**
+ * Resends a Pending or Expired invitation with a fresh token and 7-day expiry (Owner only).
+ */
+export async function resendInvitation({
+  workspaceId,
+  invitationId,
+  actorRole,
+}: {
+  workspaceId: string;
+  invitationId: string;
+  actorRole: WorkspaceRole;
+}): Promise<CreateInvitationResult> {
+  if (actorRole !== 'Owner') {
+    throw new InvitationError('Only Workspace Owners can resend invitations.', 403);
+  }
+
+  const invitations = readPreviewInvitations();
+  const target = invitations.find(
+    (inv) => inv.id === invitationId && inv.workspace_id === workspaceId
+  );
+  if (!target) {
+    throw new InvitationError('Invitation not found.', 404);
+  }
+  if (target.status !== 'Pending' && target.status !== 'Expired') {
+    throw new InvitationError('Only pending or expired invitations can be resent.', 400);
+  }
+
+  const rawToken = generateToken();
+  const tokenHash = await hashToken(rawToken);
+  const nowIso = new Date().toISOString();
+  const expiresAt = new Date(
+    Date.now() + INVITATION_EXPIRY_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
+
+  const updated: StoredPreviewInvitation = {
+    ...target,
+    token_hash: tokenHash,
+    status: 'Pending',
+    expires_at: expiresAt,
+    created_at: nowIso,
+  };
+
+  writePreviewInvitations(
+    invitations.map((inv) => (inv.id === invitationId ? updated : inv))
+  );
+
+  return {
+    invitation: stripTokenHash(updated),
+    previewAcceptUrl: `/invitations/accept?token=${encodeURIComponent(rawToken)}`,
+  };
 }
 
 /**

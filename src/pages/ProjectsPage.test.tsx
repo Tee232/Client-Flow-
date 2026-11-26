@@ -102,6 +102,86 @@ describe('Stage 4 Project Management', () => {
     expect(screen.getByText('Horizon Labs')).toBeInTheDocument();
   });
 
+  it('supports multi-member assignment, board status moves, files/links, activity, and deactivate/reactivate', async () => {
+    setSession('Owner');
+    renderProjectsRoutes('/projects');
+
+    expect(await screen.findByText('Brand Identity Refresh')).toBeInTheDocument();
+
+    // Filter by Assigned team member -> Unassigned
+    fireEvent.change(screen.getByLabelText(/Filter by member/i), {
+      target: { value: 'unassigned' },
+    });
+    expect(screen.getByText('Q1 Product Launch Deck')).toBeInTheDocument();
+    expect(screen.queryByText('Brand Identity Refresh')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Filter by member/i), {
+      target: { value: 'all' },
+    });
+
+    // Switch to Board view and move project status
+    fireEvent.click(screen.getByRole('button', { name: 'Board' }));
+    const moveSelect = screen.getByLabelText('Move Q1 Product Launch Deck to status');
+    fireEvent.change(moveSelect, { target: { value: 'In review' } });
+    expect(await screen.findByText('Status updated')).toBeInTheDocument();
+
+    // Verify synced back in List view
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+    expect(screen.getByText('Q1 Product Launch Deck')).toBeInTheDocument();
+
+    // Deactivate project with confirmation drawer
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate Q1 Product Launch Deck' }));
+    expect(screen.getByRole('dialog', { name: 'Deactivate project' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate project' }));
+
+    expect(await screen.findByText('Project deactivated')).toBeInTheDocument();
+    expect(screen.queryByText('Q1 Product Launch Deck')).not.toBeInTheDocument();
+
+    // Switch Visibility to Deactivated and reactivate
+    fireEvent.change(screen.getByLabelText(/Visibility/i), {
+      target: { value: 'deactivated' },
+    });
+    expect(screen.getByText('Q1 Product Launch Deck')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate Q1 Product Launch Deck' }));
+    expect(await screen.findByText('Project reactivated')).toBeInTheDocument();
+  });
+
+  it('manages tabs (Overview, Files & Links, Team, Activity) on Project Details for Owners', async () => {
+    setSession('Owner');
+    renderProjectsRoutes('/projects/10000000-0000-0000-0000-000000000001');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Brand Identity Refresh' })
+    ).toBeInTheDocument();
+
+    // Tab 2: Files & Links
+    fireEvent.click(screen.getByRole('tab', { name: /Files & Links/i }));
+    expect(screen.getByText('Northstar-Brand-Guidelines-v2.pdf')).toBeInTheDocument();
+    expect(screen.getByText('Figma Brand Library')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+    fireEvent.change(screen.getByLabelText(/^Link title/i), {
+      target: { value: 'Review Deck' },
+    });
+    fireEvent.change(screen.getByLabelText(/^URL/i), {
+      target: { value: 'https://example.com/deck' },
+    });
+    const linkSubmit = screen
+      .getAllByRole('button', { name: 'Add link' })
+      .find((b) => b.getAttribute('type') === 'submit')!;
+    fireEvent.click(linkSubmit);
+    expect(await screen.findByText('Review Deck')).toBeInTheDocument();
+
+    // Tab 3: Team
+    fireEvent.click(screen.getByRole('tab', { name: /Team/i }));
+    expect(screen.getByText('Jordan Lee')).toBeInTheDocument();
+    expect(screen.getByText('Alex Morgan')).toBeInTheDocument();
+
+    // Tab 4: Activity
+    fireEvent.click(screen.getByRole('tab', { name: /Activity/i }));
+    expect(screen.getByText('Added link Review Deck')).toBeInTheDocument();
+  });
+
   it('hides Create project for Team Members and allows updating assigned project (AC-07)', async () => {
     setSession('Member');
     renderProjectsRoutes('/projects/10000000-0000-0000-0000-000000000001');

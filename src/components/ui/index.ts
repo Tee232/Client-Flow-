@@ -10,6 +10,7 @@ export {
   type CardProps,
 } from './Card';
 export { Checkbox, type CheckboxProps } from './Checkbox';
+export { Drawer, type DrawerProps, type DrawerSize } from './Drawer';
 export { DropdownMenu, type DropdownMenuItem, type DropdownMenuProps } from './DropdownMenu';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { FormField } from './FormField';

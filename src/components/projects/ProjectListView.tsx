@@ -1,7 +1,10 @@
-import { Link } from 'react-router-dom';
+import { Archive, Edit3, Eye, RotateCcw } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import { isProjectOverdue } from '../../services/projectService';
 import type { Project } from '../../types';
 import {
+  Badge,
+  Button,
   StatusBadge,
   Table,
   TableBody,
@@ -11,6 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from '../ui';
+import { MemberAvatarStack, getMemberInitials } from './MemberAvatarStack';
 
 export function formatProjectDate(isoDate: string): string {
   if (!isoDate) return '—';
@@ -25,18 +29,30 @@ export function formatProjectDate(isoDate: string): string {
 
 export function getAssigneeInitials(name: string | null | undefined): string {
   if (!name) return '—';
-  return name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('');
+  return getMemberInitials(name);
+}
+
+export interface ProjectListViewProps {
+  projects: Project[];
+  isOwner?: boolean;
+  onEdit?: (project: Project) => void;
+  onDeactivate?: (project: Project) => void;
+  onReactivate?: (project: Project) => void;
 }
 
 /**
- * Displays workspace projects in a structured, responsive table view.
+ * Displays workspace projects in a structured, interactive table view with row navigation
+ * and Owner actions (View, Edit, Deactivate/Reactivate).
  */
-export function ProjectListView({ projects }: { projects: Project[] }) {
+export function ProjectListView({
+  projects,
+  isOwner = false,
+  onEdit,
+  onDeactivate,
+  onReactivate,
+}: ProjectListViewProps) {
+  const navigate = useNavigate();
+
   return (
     <TableContainer>
       <Table>
@@ -46,22 +62,36 @@ export function ProjectListView({ projects }: { projects: Project[] }) {
             <TableHead>Client</TableHead>
             <TableHead>Status</TableHead>
             <TableHead>Progress</TableHead>
-            <TableHead>Due date</TableHead>
-            <TableHead>Assigned member</TableHead>
+            <TableHead>Due Date</TableHead>
+            <TableHead>Assigned Members</TableHead>
+            <TableHead className="text-right">Actions</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {projects.map((project) => {
             const overdue = isProjectOverdue(project);
+            const isActive = project.is_active !== false;
+
             return (
-              <TableRow key={project.id}>
+              <TableRow
+                key={project.id}
+                onClick={(e) => {
+                  const target = e.target as HTMLElement;
+                  if (target.closest('a, button')) return;
+                  navigate(`/projects/${project.id}`);
+                }}
+                className="cursor-pointer"
+              >
                 <TableCell>
-                  <Link
-                    to={`/projects/${project.id}`}
-                    className="font-semibold text-[var(--color-text-primary)] hover:text-[var(--color-primary)] hover:underline"
-                  >
-                    {project.name}
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      to={`/projects/${project.id}`}
+                      className="font-semibold text-[var(--color-text-primary)] hover:text-[var(--color-primary)] hover:underline"
+                    >
+                      {project.name}
+                    </Link>
+                    {!isActive && <Badge tone="neutral">Deactivated</Badge>}
+                  </div>
                 </TableCell>
 
                 <TableCell className="text-[var(--color-text-secondary)]">
@@ -76,7 +106,7 @@ export function ProjectListView({ projects }: { projects: Project[] }) {
                 </TableCell>
 
                 <TableCell>
-                  <div className="flex min-w-[120px] items-center gap-2.5">
+                  <div className="flex min-w-[110px] items-center gap-2.5">
                     <div
                       className="h-2 flex-1 overflow-hidden rounded-[var(--radius-pill)] bg-[var(--color-surface-secondary)]"
                       role="progressbar"
@@ -86,11 +116,15 @@ export function ProjectListView({ projects }: { projects: Project[] }) {
                       aria-label={`${project.name} progress`}
                     >
                       <div
-                        className="h-full rounded-[var(--radius-pill)] bg-[var(--color-primary)] transition-[width] duration-200"
+                        className={`h-full rounded-[var(--radius-pill)] transition-[width] duration-200 ${
+                          project.progress >= 100
+                            ? 'bg-[var(--color-success)]'
+                            : 'bg-[var(--color-primary)]'
+                        }`}
                         style={{ width: `${Math.min(100, Math.max(0, project.progress))}%` }}
                       />
                     </div>
-                    <span className="w-9 text-right text-[12px] font-semibold text-[var(--color-text-secondary)]">
+                    <span className="w-9 text-right text-[12px] font-semibold tabular-nums text-[var(--color-text-secondary)]">
                       {project.progress}%
                     </span>
                   </div>
@@ -101,23 +135,58 @@ export function ProjectListView({ projects }: { projects: Project[] }) {
                 </TableCell>
 
                 <TableCell>
-                  {project.assignee_name ? (
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-subtle)] text-[11px] font-bold text-[var(--color-primary)]"
-                        aria-hidden="true"
+                  <MemberAvatarStack members={project.assigned_members} maxVisible={2} />
+                </TableCell>
+
+                <TableCell className="text-right">
+                  <div className="inline-flex items-center justify-end gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      leftIcon={<Eye className="h-3.5 w-3.5" />}
+                      onClick={() => navigate(`/projects/${project.id}`)}
+                      aria-label={`View ${project.name}`}
+                    >
+                      View
+                    </Button>
+
+                    {isOwner && onEdit && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        leftIcon={<Edit3 className="h-3.5 w-3.5" />}
+                        onClick={() => onEdit(project)}
+                        aria-label={`Edit ${project.name}`}
                       >
-                        {getAssigneeInitials(project.assignee_name)}
-                      </span>
-                      <span className="truncate text-[13px]">
-                        {project.assignee_name}
-                      </span>
-                    </div>
-                  ) : (
-                    <span className="text-[13px] text-[var(--color-text-muted)]">
-                      Unassigned
-                    </span>
-                  )}
+                        Edit
+                      </Button>
+                    )}
+
+                    {isOwner && isActive && onDeactivate && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        leftIcon={<Archive className="h-3.5 w-3.5" />}
+                        onClick={() => onDeactivate(project)}
+                        aria-label={`Deactivate ${project.name}`}
+                        className="text-[var(--color-error-text)] hover:bg-[var(--color-error-bg)]"
+                      >
+                        Deactivate
+                      </Button>
+                    )}
+
+                    {isOwner && !isActive && onReactivate && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                        onClick={() => onReactivate(project)}
+                        aria-label={`Reactivate ${project.name}`}
+                      >
+                        Reactivate
+                      </Button>
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             );

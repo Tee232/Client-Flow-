@@ -34,9 +34,19 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
             className="peer sr-only"
             {...props}
           />
-          <span className="flex h-5 w-5 items-center justify-center rounded-[var(--radius-xs)] border border-[var(--color-border)] bg-[var(--color-surface)] transition-colors duration-150 peer-checked:border-[var(--color-primary)] peer-checked:bg-[var(--color-primary)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--color-primary)]/40" />
+          <span
+            className={cn(
+              'flex h-5 w-5 items-center justify-center rounded-[var(--radius-xs)] border transition-colors duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--color-primary)]/40',
+              checked
+                ? 'border-[var(--color-primary)] bg-[var(--color-primary)]'
+                : 'border-[var(--color-border)] bg-[var(--color-surface)]'
+            )}
+          />
           <Check
-            className="pointer-events-none absolute h-3.5 w-3.5 text-white opacity-0 transition-opacity duration-150 peer-checked:opacity-100"
+            className={cn(
+              'pointer-events-none absolute h-3.5 w-3.5 text-white transition-opacity duration-150',
+              checked ? 'opacity-100' : 'opacity-0'
+            )}
             strokeWidth={2.5}
             aria-hidden="true"
           />

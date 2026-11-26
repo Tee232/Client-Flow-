@@ -1,3 +1,6 @@
 export { DashboardSummaryCards } from './DashboardSummaryCards';
-export { RecentProjectsCard, type RecentProjectsCardProps } from './RecentProjectsCard';
+export { RecentProjectsCard } from './RecentProjectsCard';
+export type { RecentProjectsCardProps } from './RecentProjectsCard';
+export { TeamOversightCard } from './TeamOversightCard';
+export type { TeamOversightCardProps } from './TeamOversightCard';
 export { UpcomingDeadlinesCard } from './UpcomingDeadlinesCard';

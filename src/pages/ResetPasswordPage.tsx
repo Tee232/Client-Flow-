@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthLayout } from '../components/auth/AuthLayout';
@@ -75,13 +75,13 @@ export function ResetPasswordPage() {
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div>
               <p className="font-semibold">Password updated</p>
-              <p className="mt-1">Your password has been changed. You can now log in.</p>
+              <p className="mt-1">Your password has been changed. You can now sign in.</p>
             </div>
           </div>
 
           <Link to="/login" className="block">
             <Button size="lg" className="w-full">
-              Return to login
+              Return to sign in
             </Button>
           </Link>
         </div>
@@ -118,8 +118,18 @@ export function ResetPasswordPage() {
           />
 
           <Button type="submit" size="lg" loading={submitting} className="w-full">
-            Update password
+            {submitting ? 'Updating password...' : 'Update password'}
           </Button>
+
+          <div className="pt-1 text-center">
+            <Link
+              to="/login"
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-[13px] font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Back to sign in</span>
+            </Link>
+          </div>
         </form>
       )}
     </AuthLayout>

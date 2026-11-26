@@ -129,21 +129,28 @@ describe('Stage 6 Member Invitations & Role Enforcement', () => {
 
     renderInvitationRoutes('/team');
 
-    expect(await screen.findByText('Invitations (1)')).toBeInTheDocument();
+    expect(await screen.findByText('Invitations (5)')).toBeInTheDocument();
     expect(screen.getByText('pending@agency.com')).toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Revoke invitation for pending@agency.com' })
+    const pendingRow = screen.getByText('pending@agency.com').closest('tr');
+    expect(pendingRow).not.toBeNull();
+    const revokeBtn = Array.from(pendingRow!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Revoke')
     );
+    expect(revokeBtn).toBeDefined();
+    fireEvent.click(revokeBtn!);
 
-    expect(await screen.findByText('Revoked')).toBeInTheDocument();
+    const confirmBtn = await screen.findByRole('button', { name: 'Revoke invitation' });
+    fireEvent.click(confirmBtn);
+
+    expect(await screen.findAllByText('Revoked')).not.toHaveLength(0);
   });
 
   it('blocks Team Member from /team invitations, /team/invitations/new, and service requests (AC-15, AC-16, AC-17)', async () => {
     setSession('Member');
     renderInvitationRoutes('/team');
 
-    expect(await screen.findByText('Workspace members (2)')).toBeInTheDocument();
+    expect(await screen.findByText('Workspace members (5)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Invite member' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Invitations \(/i)).not.toBeInTheDocument();
 

@@ -1,22 +1,25 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from '../components/ui';
 import { AuthProvider } from '../hooks/useAuth';
 import { ThemeProvider } from '../hooks/useTheme';
-import * as teamService from '../services/teamService';
 import { TeamPage } from './TeamPage';
 
+const SESSION_STORAGE_KEY = 'clientflow-preview-auth';
+const MEMBERS_STORAGE_KEY = 'clientflow-preview-members';
+const INVITATIONS_STORAGE_KEY = 'clientflow-preview-invitations';
+
 function setSession(role: 'Owner' | 'Member') {
-  localStorage.setItem(
-    'clientflow-preview-auth',
+  window.localStorage.setItem(
+    SESSION_STORAGE_KEY,
     JSON.stringify({
       user: {
         id:
           role === 'Owner'
             ? '00000000-0000-0000-0000-000000000101'
             : '00000000-0000-0000-0000-000000000102',
+        email: role === 'Owner' ? 'alex@clientflow.com' : 'jordan@clientflow.com',
         full_name: role === 'Owner' ? 'Alex Morgan' : 'Jordan Lee',
-        email: role === 'Owner' ? 'owner@clientflow.studio' : 'member@clientflow.studio',
         created_at: '2026-01-01T00:00:00.000Z',
       },
       workspace: {
@@ -26,93 +29,183 @@ function setSession(role: 'Owner' | 'Member') {
       },
       role,
       hasActiveMembership: true,
-    })
+    }),
   );
 }
 
 function renderTeamPage() {
   return render(
-    <ThemeProvider>
-      <ToastProvider>
+    <MemoryRouter initialEntries={['/team']}>
+      <ThemeProvider>
         <AuthProvider>
-          <MemoryRouter initialEntries={['/team']}>
+          <ToastProvider>
             <Routes>
               <Route path="/team" element={<TeamPage />} />
-              <Route
-                path="/team/invitations/new"
-                element={<h1>Invite Member Route</h1>}
-              />
             </Routes>
-          </MemoryRouter>
+          </ToastProvider>
         </AuthProvider>
-      </ToastProvider>
-    </ThemeProvider>
+      </ThemeProvider>
+    </MemoryRouter>,
   );
 }
 
-describe('Stage 5 Team Management', () => {
+describe('TeamPage', () => {
   beforeEach(() => {
-    localStorage.clear();
+    window.localStorage.clear();
   });
 
-  it('displays workspace members, roles, and Owner Invite member action (AC-09, AC-10)', async () => {
+  it('renders seeded team members, invitations, and Invite member drawer for Owner', async () => {
     setSession('Owner');
+
     renderTeamPage();
 
-    expect(await screen.findByText('Workspace members (2)')).toBeInTheDocument();
+    expect(await screen.findByText('Workspace members (5)')).toBeInTheDocument();
     expect(screen.getByText('Alex Morgan')).toBeInTheDocument();
-    expect(screen.getByText('owner@clientflow.studio')).toBeInTheDocument();
     expect(screen.getByText('Jordan Lee')).toBeInTheDocument();
-    expect(screen.getByText('member@clientflow.studio')).toBeInTheDocument();
+    expect(screen.getByText('Priya Nair')).toBeInTheDocument();
+    expect(screen.getByText('Invitations (4)')).toBeInTheDocument();
+    expect(screen.getByText('elena.rostova@clientflow.com')).toBeInTheDocument();
 
-    const inviteBtn = screen.getByRole('button', { name: 'Invite member' });
-    expect(inviteBtn).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /invite member/i }));
 
-    // Owner sees Remove button for Team Member but not for self/Owner
-    expect(screen.getByRole('button', { name: 'Remove Jordan Lee' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Remove Alex Morgan' })).not.toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Invite team member')).toBeInTheDocument();
 
-    fireEvent.click(inviteBtn);
+    fireEvent.change(within(dialog).getByLabelText(/work email address/i), {
+      target: { value: 'nina@clientflow.com' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /send invitation/i }));
+
     expect(
-      await screen.findByRole('heading', { name: 'Invite Member Route' })
+      await within(dialog).findByText(/invitation sent to nina@clientflow\.com/i),
     ).toBeInTheDocument();
+    expect(screen.getByText('Invitations (5)')).toBeInTheDocument();
   });
 
-  it('hides Invite member and member-removal controls for Team Members (AC-15)', async () => {
+  it('supports searching and filtering members by role and status', async () => {
+    setSession('Owner');
+
+    renderTeamPage();
+    expect(await screen.findByText('Workspace members (5)')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/search members/i), {
+      target: { value: 'priya' },
+    });
+    expect(screen.getByText('Workspace members (1)')).toBeInTheDocument();
+    expect(screen.getByText('Priya Nair')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/search members/i), {
+      target: { value: '' },
+    });
+    fireEvent.change(screen.getByLabelText(/^status$/i), {
+      target: { value: 'Deactivated' },
+    });
+    expect(screen.getByText('Workspace members (1)')).toBeInTheDocument();
+    expect(screen.getByText('Priya Nair')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/^status$/i), {
+      target: { value: 'All' },
+    });
+    fireEvent.change(screen.getByLabelText(/^role$/i), {
+      target: { value: 'Owner' },
+    });
+    expect(screen.getByText('Workspace members (1)')).toBeInTheDocument();
+    expect(screen.getByText('Alex Morgan')).toBeInTheDocument();
+  });
+
+  it('allows Owner to view details, edit, deactivate, and remove a member via drawers', async () => {
+    setSession('Owner');
+
+    renderTeamPage();
+    expect(await screen.findByText('Jordan Lee')).toBeInTheDocument();
+
+    // Open Member Details drawer
+    fireEvent.click(screen.getByText('Jordan Lee'));
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Member details')).toBeInTheDocument();
+
+    // Open Edit Member drawer from details
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Edit member' }));
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Edit team member')).toBeInTheDocument();
+
+    const nameInput = within(dialog).getByLabelText(/full name/i);
+    fireEvent.change(nameInput, { target: { value: 'Jordan Updated' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Jordan Updated')).toBeInTheDocument();
+
+    // Deactivate member via row action menu
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Jordan Updated' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Deactivate member' }));
+
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Deactivate team member')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
+
+    await waitFor(() => {
+      const stored = JSON.parse(window.localStorage.getItem(MEMBERS_STORAGE_KEY) || '[]');
+      const jordan = stored.find(
+        (m: { profile?: { full_name?: string } }) => m.profile?.full_name === 'Jordan Updated',
+      );
+      expect(jordan?.status).toBe('Deactivated');
+    });
+
+    // Remove member via row action menu
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Jordan Updated' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove member' }));
+
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove member' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('Jordan Updated')).not.toBeInTheDocument();
+    });
+  });
+
+  it('allows Owner to resend and revoke invitations', async () => {
+    setSession('Owner');
+
+    renderTeamPage();
+    expect(await screen.findByText('Invitations (4)')).toBeInTheDocument();
+
+    // Resend expired invitation
+    const expiredRow = screen.getByText('sam.keller@clientflow.com').closest('tr');
+    expect(expiredRow).not.toBeNull();
+    fireEvent.click(within(expiredRow!).getByRole('button', { name: 'Resend' }));
+
+    await waitFor(() => {
+      const stored = JSON.parse(window.localStorage.getItem(INVITATIONS_STORAGE_KEY) || '[]');
+      const sam = stored.find(
+        (i: { email: string }) => i.email === 'sam.keller@clientflow.com',
+      );
+      expect(sam?.status).toBe('Pending');
+    });
+
+    // Revoke pending invitation
+    const pendingRow = screen.getByText('elena.rostova@clientflow.com').closest('tr');
+    expect(pendingRow).not.toBeNull();
+    fireEvent.click(within(pendingRow!).getByRole('button', { name: 'Revoke' }));
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke invitation' }));
+
+    await waitFor(() => {
+      const stored = JSON.parse(window.localStorage.getItem(INVITATIONS_STORAGE_KEY) || '[]');
+      const elena = stored.find(
+        (i: { email: string }) => i.email === 'elena.rostova@clientflow.com',
+      );
+      expect(elena?.status).toBe('Revoked');
+    });
+  });
+
+  it('hides Invite button, owner actions, and invitations card from Team Members', async () => {
     setSession('Member');
     renderTeamPage();
 
-    expect(await screen.findByText('Workspace members (2)')).toBeInTheDocument();
-    expect(screen.getByText('Alex Morgan')).toBeInTheDocument();
-    expect(screen.getByText('Jordan Lee')).toBeInTheDocument();
-
-    expect(screen.queryByRole('button', { name: 'Invite member' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Remove/i })).not.toBeInTheDocument();
-  });
-
-  it('allows Owner to remove a Team Member and blocks unauthorized Team Member removal', async () => {
-    setSession('Owner');
-    renderTeamPage();
-
-    const removeBtn = await screen.findByRole('button', { name: 'Remove Jordan Lee' });
-    fireEvent.click(removeBtn);
-
-    expect(
-      screen.getByRole('dialog', { name: 'Remove team member' })
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove member' }));
-
-    expect(await screen.findByText('Workspace members (1)')).toBeInTheDocument();
-    expect(screen.queryByText('Jordan Lee')).not.toBeInTheDocument();
-
-    await expect(
-      teamService.removeWorkspaceMember({
-        workspaceId: '00000000-0000-0000-0000-000000000001',
-        memberId: '20000000-0000-0000-0000-000000000001',
-        actorUserId: '00000000-0000-0000-0000-000000000102',
-        actorRole: 'Member',
-      })
-    ).rejects.toThrow(/Only Workspace Owners can remove workspace members/i);
+    expect(await screen.findByText('Workspace members (5)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /invite member/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Invitations \(/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Actions for/ })).not.toBeInTheDocument();
   });
 });

@@ -16,9 +16,23 @@ const SAMPLE_PROJECTS: Project[] = [
     description: 'Guidelines and logo update.',
     status: 'In progress',
     progress: 50,
+    start_date: '2026-11-01',
     due_date: '2026-12-01',
     assigned_to: 'u2',
     assignee_name: 'Jordan Lee',
+    assigned_members: [
+      {
+        user_id: 'u2',
+        full_name: 'Jordan Lee',
+        email: 'member@clientflow.studio',
+        role: 'Member',
+        assigned_at: '2026-11-01T00:00:00.000Z',
+      },
+    ],
+    files: [],
+    links: [],
+    activity: [],
+    is_active: true,
     created_at: '2026-11-01T00:00:00.000Z',
     updated_at: '2026-11-25T10:00:00.000Z',
   },
@@ -30,9 +44,23 @@ const SAMPLE_PROJECTS: Project[] = [
     description: 'Packaging dielines.',
     status: 'Completed',
     progress: 100,
+    start_date: '2026-10-15',
     due_date: '2026-11-20',
     assigned_to: 'u1',
     assignee_name: 'Alex Morgan',
+    assigned_members: [
+      {
+        user_id: 'u1',
+        full_name: 'Alex Morgan',
+        email: 'owner@clientflow.studio',
+        role: 'Owner',
+        assigned_at: '2026-10-15T00:00:00.000Z',
+      },
+    ],
+    files: [],
+    links: [],
+    activity: [],
+    is_active: true,
     created_at: '2026-10-15T00:00:00.000Z',
     updated_at: '2026-11-20T10:00:00.000Z',
   },
@@ -87,23 +115,32 @@ describe('Stage 3 Dashboard', () => {
     expect(summary.activeProjects).toBe(1);
     expect(summary.completedProjects).toBe(1);
     expect(summary.upcomingDeadlinesCount).toBe(1);
+    expect(summary.inProgressCount).toBe(1);
+    expect(summary.overdueCount).toBe(0);
+    expect(summary.averageCompletion).toBe(75);
     expect(summary.upcomingDeadlines[0]?.name).toBe('Brand Refresh');
   });
 
-  it('renders live workspace data and Owner Create project CTA (AC-04)', async () => {
+  it('renders live workspace data, Owner oversight panel, and Create project CTA (AC-04)', async () => {
     setStoredSession('Owner');
     vi.spyOn(projectService, 'listWorkspaceProjects').mockResolvedValue(SAMPLE_PROJECTS);
 
     renderDashboard();
 
     expect(await screen.findByText('Packaging System')).toBeInTheDocument();
-    expect(screen.getByText(/ClientFlow Studio/)).toBeInTheDocument();
+    expect(screen.getAllByText(/ClientFlow Studio/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Welcome back, Alex/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create project' })).toBeInTheDocument();
+    expect(await screen.findByText('Team overview')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Invite member' })).toBeInTheDocument();
     expect(screen.getAllByText('Brand Refresh').length).toBeGreaterThanOrEqual(1);
+
+    // Owner can open Create project modal directly from Dashboard
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
+    expect(screen.getByRole('dialog', { name: 'Create project' })).toBeInTheDocument();
   });
 
-  it('hides Owner-only Create project action for Team Members', async () => {
+  it('hides Owner-only Create project and Team overview actions for Team Members', async () => {
     setStoredSession('Member');
     vi.spyOn(projectService, 'listWorkspaceProjects').mockResolvedValue(SAMPLE_PROJECTS);
 
@@ -112,6 +149,8 @@ describe('Stage 3 Dashboard', () => {
     expect(await screen.findByText('Packaging System')).toBeInTheDocument();
     expect(screen.getByText(/Welcome back, Jordan/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create project' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Team overview')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Invite member' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'View projects' })).toBeInTheDocument();
   });
 

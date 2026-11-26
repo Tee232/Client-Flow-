@@ -1,7 +1,8 @@
-import { Layers, Menu } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Outlet } from 'react-router-dom';
 import { useWorkspace } from '../../hooks/useWorkspace';
+import { BrandLogo } from '../auth/BrandLogo';
 import { Sidebar } from './Sidebar';
 
 export interface AppShellProps {
@@ -46,12 +47,7 @@ export function AppShell({
         {/* Tablet / mobile header bar */}
         <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 lg:hidden">
           <div className="flex items-center gap-2.5">
-            <div
-              className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] bg-[var(--color-primary)] text-white"
-              aria-hidden="true"
-            >
-              <Layers className="h-4 w-4" />
-            </div>
+            <BrandLogo variant="symbol" className="h-8 w-8 rounded-[var(--radius-control)]" alt="" />
             <span className="font-[var(--font-heading)] text-[15px] font-bold text-[var(--color-text-primary)]">
               ClientFlow
             </span>

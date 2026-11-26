@@ -8,6 +8,7 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import { AuthError } from '../services/authService';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const COMPANY_EMAIL_DOMAIN = 'clientflow.com';
 
 /**
  * Allows pre-created users to request a password recovery email.
@@ -25,19 +26,26 @@ export function ForgotPasswordPage() {
     event.preventDefault();
     setSubmitError(null);
 
-    if (!email.trim()) {
-      setEmailError('Email address is required.');
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setEmailError('Work email is required.');
       return;
     }
-    if (!EMAIL_PATTERN.test(email.trim())) {
+    if (!EMAIL_PATTERN.test(trimmedEmail)) {
       setEmailError('Enter a valid email address.');
+      return;
+    }
+
+    const domainParts = trimmedEmail.toLowerCase().split('@');
+    if (domainParts.length !== 2 || domainParts[1] !== COMPANY_EMAIL_DOMAIN) {
+      setEmailError('Please use your ClientFlow work email (e.g. name@clientflow.com).');
       return;
     }
 
     setEmailError(undefined);
     setSubmitting(true);
     try {
-      await requestPasswordReset(email);
+      await requestPasswordReset(trimmedEmail);
       setSubmitted(true);
     } catch (error) {
       const message =
@@ -53,7 +61,7 @@ export function ForgotPasswordPage() {
   return (
     <AuthLayout
       title="Forgot password"
-      subtitle="Enter your account email and we will send a password reset link."
+      subtitle="Enter your work email and we will send a password reset link."
     >
       {submitted ? (
         <div className="space-y-4">
@@ -74,7 +82,7 @@ export function ForgotPasswordPage() {
           {!isSupabaseConfigured() && (
             <Link
               to="/reset-password"
-              className="inline-flex text-[13px] font-semibold text-[var(--color-primary)] hover:underline"
+              className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-[var(--color-primary)] hover:underline"
             >
               Continue to Reset Password (local preview)
             </Link>
@@ -83,10 +91,10 @@ export function ForgotPasswordPage() {
           <div>
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-[13px] font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>Back to login</span>
+              <span>Back to sign in</span>
             </Link>
           </div>
         </div>
@@ -103,27 +111,30 @@ export function ForgotPasswordPage() {
           )}
 
           <Input
-            label="Email address"
+            label="Work email"
             type="email"
             autoComplete="email"
-            placeholder="you@agency.com"
+            placeholder="name@clientflow.com"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (emailError) setEmailError(undefined);
+            }}
             error={emailError}
             required
           />
 
           <Button type="submit" size="lg" loading={submitting} className="w-full">
-            Send reset link
+            {submitting ? 'Sending reset link...' : 'Send reset link'}
           </Button>
 
           <div className="pt-1 text-center">
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-[13px] font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>Back to login</span>
+              <span>Back to sign in</span>
             </Link>
           </div>
         </form>

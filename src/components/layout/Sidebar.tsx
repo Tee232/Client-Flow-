@@ -2,7 +2,6 @@ import {
   ChevronLeft,
   ChevronRight,
   FolderKanban,
-  Layers,
   LayoutDashboard,
   Palette,
   UserCircle,
@@ -11,6 +10,7 @@ import {
 } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { cn } from '../../lib/cn';
+import { BrandLogo } from '../auth/BrandLogo';
 import { ThemeSwitcher } from '../ui/ThemeSwitcher';
 
 export interface SidebarProps {
@@ -99,12 +99,7 @@ export function Sidebar({
             )}
           >
             <div className="flex min-w-0 items-center gap-2.5">
-              <div
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-[var(--color-primary)] text-white"
-                aria-hidden="true"
-              >
-                <Layers className="h-[18px] w-[18px]" />
-              </div>
+              <BrandLogo variant="symbol" className="h-9 w-9 rounded-[var(--radius-control)]" alt="" />
               {!isCollapsed && (
                 <div className="min-w-0">
                   <p className="truncate font-[var(--font-heading)] text-[15px] font-bold text-[var(--color-text-primary)]">

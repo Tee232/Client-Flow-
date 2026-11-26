@@ -1,28 +1,89 @@
-import { AlertCircle, FolderKanban, Plus, RefreshCw } from 'lucide-react';
+import { AlertCircle, FolderKanban, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   DashboardSummaryCards,
   RecentProjectsCard,
+  TeamOversightCard,
   UpcomingDeadlinesCard,
 } from '../components/dashboard';
 import { PageHeader } from '../components/layout';
-import { Button, LoadingState } from '../components/ui';
+import { CreateProjectModal } from '../components/projects';
+import { Badge, Button, Card } from '../components/ui';
 import { usePermissions } from '../hooks/usePermissions';
 import { useWorkspace } from '../hooks/useWorkspace';
-import { computeDashboardSummary, listWorkspaceProjects } from '../services/projectService';
-import type { Project } from '../types';
+import { listWorkspaceInvitations } from '../services/invitationService';
+import {
+  computeDashboardSummary,
+  listWorkspaceAssignees,
+  listWorkspaceProjects,
+  type WorkspaceAssignee,
+} from '../services/projectService';
+import { listWorkspaceMembers } from '../services/teamService';
+import type { Invitation, Project, WorkspaceMember } from '../types';
+
+function DashboardSkeleton() {
+  return (
+    <div role="status" aria-live="polite" className="space-y-6">
+      <span className="sr-only">Loading workspace overview...</span>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[1, 2, 3, 4].map((idx) => (
+          <Card key={idx} className="p-5">
+            <div className="flex items-start justify-between">
+              <div className="space-y-2.5">
+                <div className="h-3.5 w-24 animate-pulse rounded bg-[var(--color-surface-secondary)]" />
+                <div className="h-8 w-14 animate-pulse rounded bg-[var(--color-surface-secondary)]" />
+              </div>
+              <div className="h-10 w-10 animate-pulse rounded-[var(--radius-control)] bg-[var(--color-surface-secondary)]" />
+            </div>
+            <div className="mt-4 h-3 w-36 animate-pulse rounded bg-[var(--color-surface-secondary)]" />
+          </Card>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <Card className="p-6 xl:col-span-2">
+          <div className="h-5 w-40 animate-pulse rounded bg-[var(--color-surface-secondary)]" />
+          <div className="mt-4 space-y-3">
+            {[1, 2, 3].map((row) => (
+              <div
+                key={row}
+                className="h-12 w-full animate-pulse rounded-[var(--radius-control)] bg-[var(--color-surface-secondary)]"
+              />
+            ))}
+          </div>
+        </Card>
+        <Card className="p-6">
+          <div className="h-5 w-36 animate-pulse rounded bg-[var(--color-surface-secondary)]" />
+          <div className="mt-4 space-y-3">
+            {[1, 2].map((row) => (
+              <div
+                key={row}
+                className="h-14 w-full animate-pulse rounded-[var(--radius-control)] bg-[var(--color-surface-secondary)]"
+              />
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
 
 /**
- * Main workspace dashboard displaying live project summaries, recent projects,
- * and upcoming deadlines scoped to the authenticated user's workspace and role.
+ * Workspace Dashboard presenting executive project summaries, recent client workstreams,
+ * upcoming deadlines, and Owner-exclusive team & project controls.
  */
 export function DashboardPage() {
-  const { workspace, user, isLoading: workspaceLoading } = useWorkspace();
-  const { canCreateProjects } = usePermissions();
+  const { workspace, user, role, isLoading: workspaceLoading } = useWorkspace();
+  const { canCreateProjects, isOwner } = usePermissions();
   const navigate = useNavigate();
 
   const [projects, setProjects] = useState<Project[]>([]);
+  const [members, setMembers] = useState<WorkspaceMember[]>([]);
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [assignees, setAssignees] = useState<WorkspaceAssignee[]>([]);
+  const [createOpen, setCreateOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,8 +100,19 @@ export function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await listWorkspaceProjects(workspace.id);
-      setProjects(data);
+      const projectData = await listWorkspaceProjects(workspace.id);
+      setProjects(projectData);
+
+      if (role === 'Owner') {
+        const [memberRows, inviteRows, assigneeRows] = await Promise.all([
+          listWorkspaceMembers(workspace.id).catch(() => []),
+          listWorkspaceInvitations(workspace.id, 'Owner').catch(() => []),
+          listWorkspaceAssignees(workspace.id).catch(() => []),
+        ]);
+        setMembers(memberRows);
+        setInvitations(inviteRows);
+        setAssignees(assigneeRows);
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Unable to load workspace dashboard data.'
@@ -48,7 +120,7 @@ export function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [workspace?.id, workspaceLoading]);
+  }, [workspace?.id, workspaceLoading, role]);
 
   useEffect(() => {
     void loadDashboard();
@@ -58,34 +130,58 @@ export function DashboardPage() {
 
   const firstName = user?.full_name?.split(' ')[0] ?? 'there';
 
+  const statusTicker =
+    projects.length === 0
+      ? `Welcome back, ${firstName}. Overview for ${workspace?.name ?? 'your workspace'}.`
+      : `Welcome back, ${firstName}. ${workspace?.name ?? 'Your workspace'} has ${
+          summary.activeProjects
+        } active ${summary.activeProjects === 1 ? 'project' : 'projects'} and ${
+          summary.upcomingDeadlinesCount
+        } upcoming ${summary.upcomingDeadlinesCount === 1 ? 'deadline' : 'deadlines'}.`;
+
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Dashboard"
-        description={`Welcome back, ${firstName}. Here is the overview for ${workspace?.name ?? 'your workspace'}.`}
-        actions={
-          <>
-            <Button
-              variant="outline"
-              leftIcon={<FolderKanban className="h-4 w-4" />}
-              onClick={() => navigate('/projects')}
-            >
-              View projects
-            </Button>
-            {canCreateProjects && (
-              <Button
-                leftIcon={<Plus className="h-4 w-4" />}
-                onClick={() => navigate('/projects?create=true')}
-              >
-                Create project
-              </Button>
+      <div>
+        {isOwner && (
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <Badge tone="primary" icon={<ShieldCheck className="h-3.5 w-3.5" />}>
+              Workspace Owner
+            </Badge>
+            {workspace?.name && (
+              <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
+                {workspace.name}
+              </span>
             )}
-          </>
-        }
-      />
+          </div>
+        )}
+
+        <PageHeader
+          title="Dashboard"
+          description={statusTicker}
+          actions={
+            <>
+              <Button
+                variant="outline"
+                leftIcon={<FolderKanban className="h-4 w-4" />}
+                onClick={() => navigate('/projects')}
+              >
+                View projects
+              </Button>
+              {canCreateProjects && (
+                <Button
+                  leftIcon={<Plus className="h-4 w-4" />}
+                  onClick={() => setCreateOpen(true)}
+                >
+                  Create project
+                </Button>
+              )}
+            </>
+          }
+        />
+      </div>
 
       {loading || workspaceLoading ? (
-        <LoadingState label="Loading workspace overview..." />
+        <DashboardSkeleton />
       ) : error ? (
         <div
           role="alert"
@@ -109,14 +205,40 @@ export function DashboardPage() {
       ) : (
         <>
           <DashboardSummaryCards summary={summary} />
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+
+          <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
             <RecentProjectsCard
               projects={summary.recentProjects}
               canCreateProjects={canCreateProjects}
+              onCreateProject={canCreateProjects ? () => setCreateOpen(true) : undefined}
             />
-            <UpcomingDeadlinesCard deadlines={summary.upcomingDeadlines} />
+
+            <div className="space-y-6">
+              <UpcomingDeadlinesCard deadlines={summary.upcomingDeadlines} />
+
+              {isOwner && (
+                <TeamOversightCard
+                  members={members}
+                  invitations={invitations}
+                  projects={projects}
+                />
+              )}
+            </div>
           </div>
         </>
+      )}
+
+      {workspace?.id && canCreateProjects && (
+        <CreateProjectModal
+          open={createOpen}
+          onClose={() => setCreateOpen(false)}
+          workspaceId={workspace.id}
+          actorRole={role ?? 'Owner'}
+          assignees={assignees}
+          onCreated={(created) => {
+            setProjects((prev) => [created, ...prev]);
+          }}
+        />
       )}
     </div>
   );
