@@ -2,6 +2,7 @@ import { ArrowRight, FolderKanban, Plus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { isProjectOverdue } from '../../services/projectService';
 import type { Project } from '../../types';
+import { MemberAvatarStack } from '../projects/MemberAvatarStack';
 import {
   Badge,
   Button,
@@ -43,16 +44,6 @@ function formatDueDate(isoDate: string): { label: string; hint: string | null } 
   else if (diffDays > 1 && diffDays <= 14) hint = `In ${diffDays}d`;
 
   return { label, hint };
-}
-
-function getInitials(name: string | null | undefined): string {
-  if (!name) return '—';
-  return name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('');
 }
 
 export interface RecentProjectsCardProps {
@@ -129,7 +120,7 @@ export function RecentProjectsCard({
                   <TableHead className="px-2.5">Status</TableHead>
                   <TableHead className="px-2.5">Progress</TableHead>
                   <TableHead className="px-2.5 whitespace-nowrap">Due</TableHead>
-                  <TableHead className="px-2.5 whitespace-nowrap">Assignee</TableHead>
+                  <TableHead className="px-2.5 whitespace-nowrap">Assignees</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -200,23 +191,7 @@ export function RecentProjectsCard({
                       </TableCell>
 
                       <TableCell className="px-2.5 whitespace-nowrap">
-                        {project.assignee_name ? (
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-subtle)] text-[10px] font-bold text-[var(--color-primary)]"
-                              aria-hidden="true"
-                            >
-                              {getInitials(project.assignee_name)}
-                            </span>
-                            <span className="text-[13px] text-[var(--color-text-primary)]">
-                              {project.assignee_name}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-[13px] text-[var(--color-text-muted)]">
-                            Unassigned
-                          </span>
-                        )}
+                        <MemberAvatarStack members={project.assigned_members} maxVisible={2} size="sm" />
                       </TableCell>
                     </TableRow>
                   );

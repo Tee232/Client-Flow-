@@ -52,12 +52,23 @@ This document defines the primary user journeys within ClientFlow. It describes 
 1. Owner opens `/projects`.
 2. System displays workspace projects in List or Board view (with view switching).
 3. Owner selects Create Project.
-4. Owner enters project information (project name, client name, description, status, progress, due date, and assigned team member).
+4. Owner enters project information (project name, client name, description, status, due date, and assigned team members).
 5. Owner submits the form.
 6. System validates and creates the project.
-7. Project appears in the List and Board views and can be opened at `/projects/:projectId` to view or update details. (Individual tasks, subtasks, and task-level assignments are excluded from V1.)
+7. Project appears in the List and Board views and can be opened at `/projects/:projectId` to view or update details.
 
-### 3.3 Team management and invitations
+### 3.3 Project Progress workflow (Owner)
+
+1. Owner opens a project at `/projects/:projectId` and selects the **Progress** tab.
+2. System displays milestones, deliverables, overall project progress, individual member progress, project health, and recent progress activity.
+3. Owner creates a milestone (name, description, target date).
+4. Owner creates a lightweight deliverable under a milestone, assigns it to one Team Member, and sets an optional due date.
+5. Assigned Team Member updates/submits the deliverable (see Team Member journey).
+6. Owner reviews a submitted deliverable.
+7. Owner either approves the deliverable or requests revision with a required comment.
+8. System recalculates overall project progress and the assignee's individual progress from approved deliverables, updates project health, and records activity history entries (actor + timestamp).
+
+### 3.4 Team management and invitations
 
 1. Owner opens `/team`.
 2. System displays existing workspace members, their roles, and workspace invitations with their statuses (`Pending`, `Accepted`, `Expired`, `Revoked`).
@@ -92,10 +103,20 @@ This document defines the primary user journeys within ClientFlow. It describes 
 
 1. Team member opens `/projects` and views workspace projects in List or Board view.
 2. Team member selects an assigned project to open `/projects/:projectId`.
-3. System displays project details (project name, client name, description, status, progress, due date, assigned team member).
-4. Team member can update permitted fields on assigned projects.
+3. System displays project details (project name, client name, description, status, overall progress, project health, due date, assigned team members).
+4. Team member can view the **Progress** tab for milestones, deliverables, and activity history.
 
-### 4.3 Team access
+### 4.3 Deliverable progress and submission (Team Member)
+
+1. Team member opens the **Progress** tab on an assigned project.
+2. System shows deliverables assigned to the member (and project-level progress context).
+3. Team member updates an assigned deliverable status to `In progress` when work starts.
+4. Team member submits completed work by attaching/providing a file or link and marking the deliverable as `Submitted`.
+5. System stores the submission, timestamps it, and records an activity entry.
+6. If the Owner requests revision, the Team Member sees the owner comment and deliverable status `Revision requested`.
+7. Team member updates the work and resubmits; system records a new submission/update activity entry.
+
+### 4.4 Team access
 
 1. Team member opens `/team`.
 2. System displays workspace members and their roles.

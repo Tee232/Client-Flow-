@@ -18,7 +18,7 @@ import {
   TableRow,
   type DropdownMenuItem,
 } from '../ui';
-import { MoreHorizontal, Users } from 'lucide-react';
+import { Edit3, Eye, MoreHorizontal, ShieldCheck, ShieldOff, UserX, Users } from 'lucide-react';
 
 interface TeamMembersTableProps {
   members: WorkspaceMember[];
@@ -101,26 +101,34 @@ export function TeamMembersTable({
                   const menuItems: DropdownMenuItem[] = [
                     {
                       id: 'view',
-                      label: 'View details',
+                      label: 'View',
+                      icon: <Eye className="h-4 w-4" />,
                       onSelect: () => onViewMember(member),
-                    },
-                    {
-                      id: 'edit',
-                      label: 'Edit member',
-                      onSelect: () => onEditMember(member),
                     },
                   ];
 
-                  if (!isSelf) {
+                  if (isOwner) {
+                    menuItems.push({
+                      id: 'edit',
+                      label: 'Edit',
+                      icon: <Edit3 className="h-4 w-4" />,
+                      onSelect: () => onEditMember(member),
+                    });
+                  }
+
+                  if (isOwner && !isSelf) {
                     menuItems.push(
                       {
                         id: 'status',
-                        label: isActive ? 'Deactivate member' : 'Reactivate member',
+                        label: isActive ? 'Deactivate' : 'Reactivate',
+                        icon: isActive ? <ShieldOff className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />,
+                        destructive: isActive,
                         onSelect: () => onToggleStatus(member),
                       },
                       {
                         id: 'remove',
-                        label: 'Remove member',
+                        label: 'Remove',
+                        icon: <UserX className="h-4 w-4" />,
                         destructive: true,
                         onSelect: () => onRemoveMember(member),
                       },
@@ -172,28 +180,16 @@ export function TeamMembersTable({
                           e.stopPropagation();
                         }}
                       >
-                        <div className="inline-flex items-center justify-end gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => onViewMember(member)}
-                          >
-                            View
-                          </Button>
-                          {isOwner && (
-                            <DropdownMenu
-                              trigger={
-                                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-[var(--color-text-secondary)] hover:border-[var(--color-border)] hover:bg-[var(--color-surface-secondary)]">
-                                  <MoreHorizontal className="h-4 w-4" />
-                                </span>
-                              }
-                              triggerLabel={`Actions for ${fullName}`}
-                              items={menuItems}
-                              align="right"
-                            />
-                          )}
-                        </div>
+                        <DropdownMenu
+                          trigger={
+                            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] border border-transparent text-[var(--color-text-secondary)] hover:border-[var(--color-border)] hover:bg-[var(--color-surface-secondary)] hover:text-[var(--color-text-primary)] transition-colors">
+                              <MoreHorizontal className="h-4 w-4" />
+                            </span>
+                          }
+                          triggerLabel={`Actions for ${fullName}`}
+                          items={menuItems}
+                          align="right"
+                        />
                       </TableCell>
                     </TableRow>
                   );

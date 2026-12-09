@@ -34,23 +34,21 @@ export function MemberAvatarStack({
   const overflowCount = members.length - visible.length;
 
   const sizeClass = size === 'sm' ? 'h-7 w-7 text-[10px]' : 'h-8 w-8 text-[11px]';
+  const avatarClass = cn(
+    'inline-flex shrink-0 items-center justify-center rounded-full border-2 border-white bg-[var(--color-primary-subtle)] font-bold text-[var(--color-primary)]',
+    sizeClass
+  );
 
   return (
     <div
       className="flex items-center -space-x-2"
       aria-label={`Assigned to ${members.map((m) => m.full_name).join(', ')}`}
     >
-      {visible.map((member, index) => (
+      {visible.map((member) => (
         <span
           key={member.user_id}
           title={`${member.full_name} (${member.role})`}
-          className={cn(
-            'inline-flex shrink-0 items-center justify-center rounded-full border-2 border-[var(--color-surface)] font-bold',
-            sizeClass,
-            index % 2 === 0
-              ? 'bg-[var(--color-primary-subtle)] text-[var(--color-primary)]'
-              : 'bg-[var(--color-accent-subtle)] text-[var(--color-accent-foreground)]'
-          )}
+          className={avatarClass}
         >
           {getMemberInitials(member.full_name)}
         </span>
@@ -62,10 +60,7 @@ export function MemberAvatarStack({
             .slice(maxVisible)
             .map((m) => m.full_name)
             .join(', ')}
-          className={cn(
-            'inline-flex shrink-0 items-center justify-center rounded-full border-2 border-[var(--color-surface)] bg-[var(--color-surface-secondary)] font-bold text-[var(--color-text-secondary)]',
-            sizeClass
-          )}
+          className={avatarClass}
         >
           +{overflowCount}
         </span>

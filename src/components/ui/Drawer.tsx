@@ -2,7 +2,7 @@ import { X } from 'lucide-react';
 import { useEffect, useId, type ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 
-export type DrawerSize = 'md' | 'lg';
+export type DrawerSize = 'md' | 'lg' | 'xl';
 
 export interface DrawerProps {
   open: boolean;
@@ -10,6 +10,8 @@ export interface DrawerProps {
   title: string;
   description?: string;
   size?: DrawerSize;
+  /** Renders the panel as an inset floating sheet (spacing + rounded corners). */
+  floating?: boolean;
   children: ReactNode;
   footer?: ReactNode;
 }
@@ -23,6 +25,7 @@ export function Drawer({
   title,
   description,
   size = 'md',
+  floating = false,
   children,
   footer,
 }: DrawerProps) {
@@ -53,9 +56,9 @@ export function Drawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="presentation">
+    <div className={cn('fixed inset-0 z-50 flex justify-end', floating && 'p-4')} role="presentation">
       <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-[1px] transition-opacity duration-150"
+        className="fixed inset-0 bg-black/45 backdrop-blur-[1px] transition-opacity duration-150"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -66,8 +69,13 @@ export function Drawer({
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         className={cn(
-          'relative z-10 flex h-full w-full flex-col border-l border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-lg)]',
-          size === 'md' ? 'max-w-[460px]' : 'max-w-[560px]'
+          'relative z-10 flex w-full flex-col bg-[var(--color-surface)] shadow-[var(--shadow-lg)]',
+          floating
+            ? 'h-full max-h-full rounded-[16px] border border-[var(--color-border)]'
+            : 'h-full border-l border-[var(--color-border)]',
+          size === 'md' && 'max-w-[460px]',
+          size === 'lg' && 'max-w-[560px]',
+          size === 'xl' && 'max-w-[760px] md:min-w-[720px]'
         )}
       >
         <div className="flex items-start justify-between gap-4 border-b border-[var(--color-border)] px-6 py-5">
@@ -101,7 +109,10 @@ export function Drawer({
         <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
 
         {footer && (
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-4">
+          <div className={cn(
+            'flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-4',
+            floating && 'rounded-b-[16px]'
+          )}>
             {footer}
           </div>
         )}

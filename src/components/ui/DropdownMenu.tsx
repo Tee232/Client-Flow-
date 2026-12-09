@@ -97,7 +97,7 @@ export function DropdownMenu({
                 item.destructive
                   ? 'text-[var(--color-error-text)] hover:bg-[var(--color-error-bg)]'
                   : item.selected
-                    ? 'bg-[var(--color-primary-subtle)] font-semibold text-[var(--color-primary)]'
+                    ? 'bg-[var(--color-surface-secondary)] font-semibold text-[var(--color-text-primary)]'
                     : 'text-[var(--color-text-primary)] hover:bg-[var(--color-surface-secondary)]'
               )}
             >

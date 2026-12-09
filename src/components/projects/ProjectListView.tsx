@@ -1,10 +1,10 @@
-import { Archive, Edit3, Eye, RotateCcw } from 'lucide-react';
+import { Archive, Edit3, Eye, MoreHorizontal, RotateCcw } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { isProjectOverdue } from '../../services/projectService';
 import type { Project } from '../../types';
 import {
   Badge,
-  Button,
+  DropdownMenu,
   StatusBadge,
   Table,
   TableBody,
@@ -13,8 +13,9 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  type DropdownMenuItem,
 } from '../ui';
-import { MemberAvatarStack, getMemberInitials } from './MemberAvatarStack';
+import { MemberAvatarStack } from './MemberAvatarStack';
 
 export function formatProjectDate(isoDate: string): string {
   if (!isoDate) return '—';
@@ -29,7 +30,12 @@ export function formatProjectDate(isoDate: string): string {
 
 export function getAssigneeInitials(name: string | null | undefined): string {
   if (!name) return '—';
-  return getMemberInitials(name);
+  const parts = name.split(' ').filter(Boolean);
+  if (parts.length === 0) return '—';
+  return parts
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
 }
 
 export interface ProjectListViewProps {
@@ -138,55 +144,58 @@ export function ProjectListView({
                   <MemberAvatarStack members={project.assigned_members} maxVisible={2} />
                 </TableCell>
 
-                <TableCell className="text-right">
-                  <div className="inline-flex items-center justify-end gap-1">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      leftIcon={<Eye className="h-3.5 w-3.5" />}
-                      onClick={() => navigate(`/projects/${project.id}`)}
-                      aria-label={`View ${project.name}`}
-                    >
-                      View
-                    </Button>
+                <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                  {(() => {
+                    const items: DropdownMenuItem[] = [
+                      {
+                        id: 'view',
+                        label: 'View',
+                        icon: <Eye className="h-4 w-4" />,
+                        onSelect: () => navigate(`/projects/${project.id}`),
+                      },
+                    ];
 
-                    {isOwner && onEdit && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        leftIcon={<Edit3 className="h-3.5 w-3.5" />}
-                        onClick={() => onEdit(project)}
-                        aria-label={`Edit ${project.name}`}
-                      >
-                        Edit
-                      </Button>
-                    )}
+                    if (isOwner && onEdit) {
+                      items.push({
+                        id: 'edit',
+                        label: 'Edit',
+                        icon: <Edit3 className="h-4 w-4" />,
+                        onSelect: () => onEdit(project),
+                      });
+                    }
 
-                    {isOwner && isActive && onDeactivate && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        leftIcon={<Archive className="h-3.5 w-3.5" />}
-                        onClick={() => onDeactivate(project)}
-                        aria-label={`Deactivate ${project.name}`}
-                        className="text-[var(--color-error-text)] hover:bg-[var(--color-error-bg)]"
-                      >
-                        Deactivate
-                      </Button>
-                    )}
+                    if (isOwner && isActive && onDeactivate) {
+                      items.push({
+                        id: 'deactivate',
+                        label: 'Deactivate',
+                        icon: <Archive className="h-4 w-4" />,
+                        destructive: true,
+                        onSelect: () => onDeactivate(project),
+                      });
+                    }
 
-                    {isOwner && !isActive && onReactivate && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
-                        onClick={() => onReactivate(project)}
-                        aria-label={`Reactivate ${project.name}`}
-                      >
-                        Reactivate
-                      </Button>
-                    )}
-                  </div>
+                    if (isOwner && !isActive && onReactivate) {
+                      items.push({
+                        id: 'reactivate',
+                        label: 'Reactivate',
+                        icon: <RotateCcw className="h-4 w-4" />,
+                        onSelect: () => onReactivate(project),
+                      });
+                    }
+
+                    return (
+                      <DropdownMenu
+                        trigger={
+                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] border border-transparent text-[var(--color-text-secondary)] hover:border-[var(--color-border)] hover:bg-[var(--color-surface-secondary)] hover:text-[var(--color-text-primary)] transition-colors">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </span>
+                        }
+                        triggerLabel={`Actions for ${project.name}`}
+                        items={items}
+                        align="right"
+                      />
+                    );
+                  })()}
                 </TableCell>
               </TableRow>
             );

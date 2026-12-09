@@ -155,17 +155,27 @@ Content:
 
 **Route:** `/projects/:projectId`
 
-Purpose: Display and update information about an individual project.
+Purpose: Display and update information about an individual project and track delivery progress.
 
 Content:
 - Project name
 - Client name
 - Description
 - Status
-- Progress
-- Due date
-- Assigned team member
-- Editable project fields according to role permissions (Owner: full edit/delete; Assigned Team Member: update permitted fields)
+- Overall progress (auto-calculated from approved deliverables)
+- Project health (`On Track`, `At Risk`, `Delayed`)
+- Start/Due date
+- Assigned team members
+- Project tabs: `Overview`, `Progress`, `Files & Links`, `Team`, `Activity`
+
+**Progress tab (new, lightweight V1 workflow):**
+- Milestones list (Owner can create/edit/remove): name, description, target date.
+- Deliverables list grouped by milestone: title, assignee, due date, status, submission (file/link), review state/comment.
+- Individual member progress summary (approved/total assigned deliverables).
+- Owner review actions for submitted deliverables: Approve / Request revision (comment required).
+- Team Member actions for own deliverables: update status and submit/resubmit work (file/link).
+
+Editable project fields/actions follow role permissions (Owner: full project + milestone/deliverable/review control; Assigned Team Member: own deliverable status/submission updates only).
 
 ### 5.5 Team page
 

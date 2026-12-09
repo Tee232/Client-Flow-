@@ -114,10 +114,11 @@ export function InviteMemberDrawer({
       onClose={onClose}
       title="Invite team member"
       description="Send a workspace invitation to collaborate on ClientFlow projects."
-      size="md"
+      size="xl"
+      floating
       footer={
-        <div className="flex items-center justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
+        <>
+          <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
             {invitedEmail ? 'Done' : 'Cancel'}
           </Button>
           {!invitedEmail && (
@@ -125,7 +126,7 @@ export function InviteMemberDrawer({
               Send invitation
             </Button>
           )}
-        </div>
+        </>
       }
     >
       <div className="space-y-5">

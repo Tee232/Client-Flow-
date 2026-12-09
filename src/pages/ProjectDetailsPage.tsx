@@ -4,6 +4,7 @@ import {
   Archive,
   ArrowLeft,
   Calendar,
+  CheckCircle2,
   Clock,
   Download,
   Edit3,
@@ -11,9 +12,12 @@ import {
   FileText,
   FolderOpen,
   Link2,
+  MessageSquareText,
   MoreHorizontal,
   Plus,
   RotateCcw,
+  ShieldAlert,
+  Target,
   Trash2,
   UserPlus,
   Users,
@@ -52,6 +56,8 @@ import {
   ProjectError,
   addProjectFile,
   addProjectLink,
+  createProjectDeliverable,
+  createProjectMilestone,
   deactivateProject,
   deleteProject,
   getProjectById,
@@ -61,14 +67,15 @@ import {
   removeProjectFile,
   removeProjectLink,
   removeProjectMember,
+  reviewDeliverable,
   updateProject,
   updateProjectFile,
   updateProjectLink,
   type WorkspaceAssignee,
 } from '../services/projectService';
-import type { Project, ProjectFile, ProjectLink, ProjectStatus } from '../types';
+import type { Project, ProjectDeliverable, ProjectFile, ProjectLink, ProjectStatus } from '../types';
 
-type ProjectTab = 'overview' | 'resources' | 'team' | 'activity';
+type ProjectTab = 'overview' | 'progress' | 'resources' | 'team' | 'activity';
 
 const STATUS_OPTIONS = [
   { value: 'Not started', label: 'Not started' },
@@ -77,6 +84,33 @@ const STATUS_OPTIONS = [
   { value: 'Completed', label: 'Completed' },
   { value: 'On hold', label: 'On hold' },
 ];
+
+function healthTone(health: Project['health']) {
+  if (health === 'Delayed') return 'error' as const;
+  if (health === 'At Risk') return 'warning' as const;
+  return 'success' as const;
+}
+
+function deliverableTone(status: ProjectDeliverable['status']) {
+  if (status === 'Approved') return 'success' as const;
+  if (status === 'Submitted') return 'primary' as const;
+  if (status === 'Revision requested') return 'warning' as const;
+  if (status === 'In progress') return 'info' as const;
+  return 'neutral' as const;
+}
+
+function milestoneTone(status: Project['milestones'][number]['status']) {
+  if (status === 'Completed') return 'success' as const;
+  if (status === 'In progress') return 'info' as const;
+  return 'neutral' as const;
+}
+
+function formatShortDate(isoDate: string): string {
+  if (!isoDate) return '—';
+  const parsed = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
 
 function formatTimestamp(isoString: string): string {
   const parsed = new Date(isoString);
@@ -145,6 +179,25 @@ export function ProjectDetailsPage() {
   // Assign Team Drawer
   const [teamDrawerOpen, setTeamDrawerOpen] = useState(false);
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
+
+  // Progress tab (Owner actions)
+  const [milestoneDrawerOpen, setMilestoneDrawerOpen] = useState(false);
+  const [milestoneName, setMilestoneName] = useState('');
+  const [milestoneDescription, setMilestoneDescription] = useState('');
+  const [milestoneTargetDate, setMilestoneTargetDate] = useState('');
+  const [milestoneError, setMilestoneError] = useState<string | null>(null);
+  const [deliverableDrawerOpen, setDeliverableDrawerOpen] = useState(false);
+  const [deliverableTitle, setDeliverableTitle] = useState('');
+  const [deliverableDescription, setDeliverableDescription] = useState('');
+  const [deliverableMilestoneId, setDeliverableMilestoneId] = useState('');
+  const [deliverableAssigneeId, setDeliverableAssigneeId] = useState('');
+  const [deliverableDueDate, setDeliverableDueDate] = useState('');
+  const [deliverableError, setDeliverableError] = useState<string | null>(null);
+  const [reviewDrawerOpen, setReviewDrawerOpen] = useState(false);
+  const [reviewingDeliverable, setReviewingDeliverable] = useState<ProjectDeliverable | null>(null);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewSubmitting, setReviewSubmitting] = useState<'approve' | 'revision' | null>(null);
 
   const hydrateForm = (record: Project) => {
     setName(record.name);
@@ -495,6 +548,31 @@ export function ProjectDetailsPage() {
     setTeamDrawerOpen(true);
   };
 
+  const openCreateMilestoneDrawer = () => {
+    setMilestoneError(null);
+    setMilestoneName('');
+    setMilestoneDescription('');
+    setMilestoneTargetDate('');
+    setMilestoneDrawerOpen(true);
+  };
+
+  const openCreateDeliverableDrawer = () => {
+    setDeliverableError(null);
+    setDeliverableTitle('');
+    setDeliverableDescription('');
+    setDeliverableMilestoneId(project?.milestones[0]?.id ?? '');
+    setDeliverableAssigneeId(project?.assigned_members[0]?.user_id ?? '');
+    setDeliverableDueDate('');
+    setDeliverableDrawerOpen(true);
+  };
+
+  const openReviewDrawer = (deliverable: ProjectDeliverable) => {
+    setReviewingDeliverable(deliverable);
+    setReviewComment(deliverable.latest_review?.comment ?? '');
+    setReviewError(null);
+    setReviewDrawerOpen(true);
+  };
+
   const handleTeamSave = async (e: FormEvent) => {
     e.preventDefault();
     if (!workspace?.id || !project || !user?.id || !role) return;
@@ -607,6 +685,7 @@ export function ProjectDetailsPage() {
 
   const tabs: Array<{ id: ProjectTab; label: string; count?: number }> = [
     { id: 'overview', label: 'Overview' },
+    { id: 'progress', label: 'Progress', count: project.deliverables.length },
     {
       id: 'resources',
       label: 'Files & Links',
@@ -817,7 +896,8 @@ export function ProjectDetailsPage() {
                     max={100}
                     value={progress}
                     onChange={(e) => setProgress(e.target.value)}
-                    disabled={!canEditPermittedFields}
+                    disabled={!canEditPermittedFields || project.deliverables.length > 0}
+                    helperText={project.deliverables.length > 0 ? 'Auto-calculated from approved deliverables.' : undefined}
                     required
                   />
                   <Input
@@ -901,13 +981,24 @@ export function ProjectDetailsPage() {
                     {formatProjectDate(project.due_date)}
                   </dd>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="inline-flex items-center gap-1.5 text-[var(--color-text-secondary)]">
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="inline-flex items-center gap-1.5 pt-0.5 text-[var(--color-text-secondary)]">
                     <Users className="h-4 w-4" aria-hidden="true" />
                     <span>Assigned team</span>
                   </dt>
-                  <dd>
-                    <MemberAvatarStack members={project.assigned_members} maxVisible={3} />
+                  <dd className="min-w-0 text-right">
+                    {project.assigned_members.length > 0 ? (
+                      <div className="space-y-1.5">
+                        <div className="flex justify-end">
+                          <MemberAvatarStack members={project.assigned_members} maxVisible={3} />
+                        </div>
+                        <p className="text-[12px] leading-5 text-[var(--color-text-primary)]">
+                          {project.assigned_members.map((member) => member.full_name).join(', ')}
+                        </p>
+                      </div>
+                    ) : (
+                      <span className="text-[12px] text-[var(--color-text-muted)]">Unassigned</span>
+                    )}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -934,7 +1025,187 @@ export function ProjectDetailsPage() {
         </div>
       )}
 
-      {/* Tab 2: Files & Links */}
+      {/* Tab 2: Progress */}
+      {activeTab === 'progress' && (
+        <div role="tabpanel" className="space-y-6">
+          {(() => {
+            const totalDeliverables = project.deliverables.length;
+            const approvedDeliverables = project.deliverables.filter((d) => d.status === 'Approved').length;
+            const submittedCount = project.deliverables.filter((d) => d.status === 'Submitted').length;
+            const revisionCount = project.deliverables.filter((d) => d.status === 'Revision requested').length;
+            const upcomingMilestones = [...project.milestones].filter((m) => m.status !== 'Completed').sort((a,b)=>a.target_date.localeCompare(b.target_date)).slice(0,3);
+            const upcomingDeliverables = [...project.deliverables].filter((d) => d.status !== 'Approved' && d.due_date).sort((a,b)=>(a.due_date||'').localeCompare(b.due_date||'')).slice(0,3);
+            const memberTitle = (userId) => assignees.find((a) => a.id === userId)?.job_title || (project.assigned_members.find((m) => m.user_id === userId)?.role === 'Owner' ? 'Workspace Owner' : 'Team Member');
+            const deliverablesByMember = project.assigned_members.map((m) => ({ member: m, items: project.deliverables.filter((d) => d.assignee_user_id === m.user_id) }));
+            const unassigned = project.deliverables.filter((d) => !project.assigned_members.some((m) => m.user_id === d.assignee_user_id));
+            return (
+              <>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+                  <Card><CardContent className="p-4"><p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--color-text-muted)]">Overall progress</p><div className="mt-2 flex items-end justify-between gap-3"><p className="text-[28px] font-semibold text-[var(--color-text-primary)]">{project.progress}%</p><Badge tone={healthTone(project.health)}>{project.health}</Badge></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--color-surface-secondary)]" role="progressbar" aria-valuenow={project.progress} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-[var(--color-primary)]" style={{width: project.progress + '%'}} /></div><p className="mt-2 text-[12px] text-[var(--color-text-secondary)]">{approvedDeliverables} of {totalDeliverables} deliverables approved (auto-calculated)</p></CardContent></Card>
+                  <Card><CardContent className="p-4"><p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--color-text-muted)]">Milestone status</p><div className="mt-3 space-y-2 text-[13px]"><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">Completed</span><span className="font-semibold text-[var(--color-text-primary)]">{project.milestones.filter((m)=>m.status==='Completed').length}</span></div><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">In progress</span><span className="font-semibold text-[var(--color-text-primary)]">{project.milestones.filter((m)=>m.status==='In progress').length}</span></div><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">Not started</span><span className="font-semibold text-[var(--color-text-primary)]">{project.milestones.filter((m)=>m.status==='Not started').length}</span></div></div></CardContent></Card>
+                  <Card><CardContent className="p-4"><p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--color-text-muted)]">Review queue</p><div className="mt-3 space-y-2 text-[13px]"><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">Awaiting review</span><Badge tone={submittedCount>0?'primary':'neutral'}>{submittedCount}</Badge></div><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">Revision requested</span><Badge tone={revisionCount>0?'warning':'neutral'}>{revisionCount}</Badge></div><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">Approved</span><Badge tone="success">{approvedDeliverables}</Badge></div></div></CardContent></Card>
+                  <Card><CardContent className="p-4"><p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--color-text-muted)]">Upcoming deadlines</p><div className="mt-3 space-y-2">{upcomingMilestones.length === 0 && upcomingDeliverables.length === 0 ? <p className="text-[13px] text-[var(--color-text-muted)]">No upcoming deadlines.</p> : <>{upcomingMilestones.map((m)=>(<div key={m.id} className="flex items-center justify-between gap-2 text-[12px]"><span className="truncate text-[var(--color-text-secondary)]"><span className="font-medium text-[var(--color-text-primary)]">Milestone:</span> {m.name}</span><span className="shrink-0 text-[var(--color-text-muted)]">{formatShortDate(m.target_date)}</span></div>))}{upcomingDeliverables.slice(0, Math.max(0, 3 - upcomingMilestones.length)).map((d)=>(<div key={d.id} className="flex items-center justify-between gap-2 text-[12px]"><span className="truncate text-[var(--color-text-secondary)]"><span className="font-medium text-[var(--color-text-primary)]">Deliverable:</span> {d.title}</span><span className="shrink-0 text-[var(--color-text-muted)]">{formatShortDate(d.due_date || '')}</span></div>))}</>}</div></CardContent></Card>
+                </div>
+
+                <Card>
+                  <CardHeader>
+                    <div>
+                      <CardTitle className="flex items-center gap-2"><Target className="h-4 w-4 text-[var(--color-primary)]" />Milestone tracker</CardTitle>
+                      <CardDescription>Project phases, target dates, and completion status.</CardDescription>
+                    </div>
+                    {isOwner && <Button size="sm" leftIcon={<Plus className="h-4 w-4" />} onClick={openCreateMilestoneDrawer}>Add milestone</Button>}
+                  </CardHeader>
+                  <CardContent>
+                    {project.milestones.length === 0 ? (
+                      <EmptyState icon={<Target className="h-5 w-5" />} title="No milestones yet" description="Create milestones to organize deliverables and track phase progress." action={isOwner ? <Button size="sm" onClick={openCreateMilestoneDrawer}>Create milestone</Button> : undefined} />
+                    ) : (
+                      <div className="space-y-3">
+                        {project.milestones.map((m) => {
+                          const msDeliverables = project.deliverables.filter((d) => d.milestone_id === m.id);
+                          const msApproved = msDeliverables.filter((d) => d.status === 'Approved').length;
+                          const msPct = msDeliverables.length > 0 ? Math.round((msApproved / msDeliverables.length) * 100) : 0;
+                          return (
+                            <div key={m.id} className="rounded-[var(--radius-control)] border border-[var(--color-border)] p-4">
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2"><p className="text-[14px] font-semibold text-[var(--color-text-primary)]">{m.name}</p><Badge tone={milestoneTone(m.status)}>{m.status}</Badge></div>
+                                  {m.description && <p className="mt-1 text-[13px] text-[var(--color-text-secondary)]">{m.description}</p>}
+                                </div>
+                                <div className="text-right text-[12px] text-[var(--color-text-secondary)]">
+                                  <p className="inline-flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />Due {formatProjectDate(m.target_date)}</p>
+                                  <p className="mt-1">{msApproved}/{msDeliverables.length} deliverables approved</p>
+                                </div>
+                              </div>
+                              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--color-surface-secondary)]"><div className="h-full rounded-full bg-[var(--color-primary)]" style={{width: msPct + '%'}} /></div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <div>
+                      <CardTitle className="flex items-center gap-2"><Users className="h-4 w-4 text-[var(--color-primary)]" />Team contributions</CardTitle>
+                      <CardDescription>Assigned deliverables, completed work, and individual progress per member.</CardDescription>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    {project.member_progress.length === 0 ? (
+                      <EmptyState icon={<Users className="h-5 w-5" />} title="No contribution data yet" description="Assign team members and deliverables to track individual progress." />
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[640px] text-left text-[13px]">
+                          <thead><tr className="border-b border-[var(--color-border)] text-[12px] uppercase tracking-[0.05em] text-[var(--color-text-muted)]"><th className="py-2 pr-3 font-semibold">Member</th><th className="py-2 pr-3 font-semibold">Title</th><th className="py-2 pr-3 font-semibold">Assigned</th><th className="py-2 pr-3 font-semibold">Completed</th><th className="py-2 font-semibold">Individual progress</th></tr></thead>
+                          <tbody>
+                            {project.member_progress.map((mp) => (
+                              <tr key={mp.user_id} className="border-b border-[var(--color-border)] last:border-0">
+                                <td className="py-3 pr-3"><div className="flex items-center gap-2.5"><span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-primary-subtle)] text-[11px] font-bold text-[var(--color-primary)]">{getMemberInitials(mp.full_name)}</span><span className="font-medium text-[var(--color-text-primary)]">{mp.full_name}</span></div></td>
+                                <td className="py-3 pr-3 text-[var(--color-text-secondary)]">{memberTitle(mp.user_id)}</td>
+                                <td className="py-3 pr-3 text-[var(--color-text-primary)]">{mp.assigned_deliverables}</td>
+                                <td className="py-3 pr-3 text-[var(--color-text-primary)]">{mp.approved_deliverables}</td>
+                                <td className="py-3"><div className="flex items-center gap-2"><div className="h-2 w-28 overflow-hidden rounded-full bg-[var(--color-surface-secondary)]"><div className="h-full rounded-full bg-[var(--color-primary)]" style={{width: mp.progress + '%'}} /></div><span className="font-medium text-[var(--color-text-primary)]">{mp.progress}%</span></div></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <div>
+                      <CardTitle className="flex items-center gap-2"><FileText className="h-4 w-4 text-[var(--color-primary)]" />Deliverables</CardTitle>
+                      <CardDescription>Deliverables grouped by team member, with submission and review details.</CardDescription>
+                    </div>
+                    {isOwner && <Button size="sm" leftIcon={<Plus className="h-4 w-4" />} onClick={openCreateDeliverableDrawer} disabled={project.milestones.length === 0 || project.assigned_members.length === 0}>Assign deliverable</Button>}
+                  </CardHeader>
+                  <CardContent>
+                    {project.deliverables.length === 0 ? (
+                      <EmptyState icon={<FileText className="h-5 w-5" />} title="No deliverables yet" description="Create milestones, then assign deliverables to team members for review." action={isOwner && project.milestones.length > 0 && project.assigned_members.length > 0 ? <Button size="sm" onClick={openCreateDeliverableDrawer}>Assign deliverable</Button> : undefined} />
+                    ) : (
+                      <div className="space-y-5">
+                        {deliverablesByMember.map(({ member, items }) => (
+                          <div key={member.user_id} className="rounded-[var(--radius-control)] border border-[var(--color-border)]">
+                            <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-secondary)] px-4 py-3">
+                              <div className="flex items-center gap-2.5"><span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-primary-subtle)] text-[11px] font-bold text-[var(--color-primary)]">{getMemberInitials(member.full_name)}</span><div><p className="text-[13px] font-semibold text-[var(--color-text-primary)]">{member.full_name}</p><p className="text-[11px] text-[var(--color-text-secondary)]">{memberTitle(member.user_id)}</p></div></div>
+                              <Badge tone="neutral">{items.length} deliverable{items.length === 1 ? '' : 's'}</Badge>
+                            </div>
+                            {items.length === 0 ? <p className="px-4 py-3 text-[13px] text-[var(--color-text-muted)]">No deliverables assigned yet.</p> : (
+                              <div className="divide-y divide-[var(--color-border)]">
+                                {items.map((d) => {
+                                  const milestone = project.milestones.find((m) => m.id === d.milestone_id);
+                                  return (
+                                    <div key={d.id} className="px-4 py-3">
+                                      <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                          <div className="flex flex-wrap items-center gap-2"><p className="text-[14px] font-medium text-[var(--color-text-primary)]">{d.title}</p><Badge tone={deliverableTone(d.status)}>{d.status}</Badge></div>
+                                          <p className="mt-1 text-[12px] text-[var(--color-text-secondary)]">{milestone ? 'Milestone: ' + milestone.name : 'Milestone: —'}{d.due_date ? ' • Due ' + formatProjectDate(d.due_date) : ''}</p>
+                                          {d.description && <p className="mt-1 text-[13px] text-[var(--color-text-secondary)]">{d.description}</p>}
+                                        </div>
+                                        {isOwner && (
+                                          <div className="flex items-center gap-2">
+                                            {d.latest_submission?.url && <a href={d.latest_submission.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--color-border)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-secondary)]"><ExternalLink className="h-3.5 w-3.5" />Open</a>}
+                                            <Button size="sm" variant="outline" onClick={() => openReviewDrawer(d)}>Review</Button>
+                                          </div>
+                                        )}
+                                      </div>
+                                      <div className="mt-2 grid gap-2 text-[12px] text-[var(--color-text-secondary)] sm:grid-cols-2">
+                                        <div className="rounded-[var(--radius-control)] bg-[var(--color-surface-secondary)] px-3 py-2"><p className="font-medium text-[var(--color-text-primary)]">Submission</p>{d.latest_submission ? <p className="mt-1">{d.latest_submission.name} ({d.latest_submission.type}) • {formatTimestamp(d.latest_submission.submitted_at)}{d.latest_submission.note ? ' — ' + d.latest_submission.note : ''}</p> : <p className="mt-1 text-[var(--color-text-muted)]">No submission yet.</p>}</div>
+                                        <div className="rounded-[var(--radius-control)] bg-[var(--color-surface-secondary)] px-3 py-2"><p className="font-medium text-[var(--color-text-primary)]">Latest review</p>{d.latest_review ? <p className="mt-1"><span className="font-medium">{d.latest_review.decision}</span> by {d.latest_review.reviewer_name} • {formatTimestamp(d.latest_review.created_at)}{d.latest_review.comment ? ' — "' + d.latest_review.comment + '"' : ''}</p> : <p className="mt-1 text-[var(--color-text-muted)]">Not reviewed yet.</p>}</div>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                        {unassigned.length > 0 && <div className="rounded-[var(--radius-control)] border border-[var(--color-warning)]/30 bg-[var(--color-warning-bg)] p-3 text-[13px] text-[var(--color-warning-text)]">{unassigned.length} deliverable(s) have an assignee who is no longer in the project team.</div>}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <div>
+                      <CardTitle className="flex items-center gap-2"><ShieldAlert className="h-4 w-4 text-[var(--color-warning)]" />Blockers</CardTitle>
+                      <CardDescription>Issues raised by team members that may affect delivery.</CardDescription>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    {(project.blockers || []).length === 0 ? (
+                      <EmptyState icon={<CheckCircle2 className="h-5 w-5" />} title="No blockers reported" description="When team members raise blockers, they will appear here for owner review." />
+                    ) : (
+                      <div className="space-y-3">
+                        {project.blockers.map((b) => (
+                          <div key={b.id} className="rounded-[var(--radius-control)] border border-[var(--color-border)] p-4">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div>
+                                <div className="flex flex-wrap items-center gap-2"><p className="text-[14px] font-medium text-[var(--color-text-primary)]">{b.title}</p><Badge tone={b.status === 'Resolved' ? 'success' : 'warning'}>{b.status}</Badge></div>
+                                <p className="mt-1 text-[13px] text-[var(--color-text-secondary)]">{b.description}</p>
+                                <p className="mt-2 text-[12px] text-[var(--color-text-muted)]">Reported by {b.reported_by_name} • {formatTimestamp(b.created_at)}{b.resolved_at ? ' • Resolved ' + formatTimestamp(b.resolved_at) : ''}</p>
+                              </div>
+                              {b.deliverable_id && <span className="text-[12px] text-[var(--color-text-secondary)]">Linked deliverable</span>}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </>
+            );
+          })()}
+        </div>
+      )}
+
+      {/* Tab 3: Files & Links */}
       {activeTab === 'resources' && (
         <div role="tabpanel" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* Files Card */}
@@ -1282,6 +1553,157 @@ export function ProjectDetailsPage() {
           }}
         />
       )}
+
+      {/* Create Milestone drawer */}
+      <Drawer
+        open={milestoneDrawerOpen}
+        onClose={() => setMilestoneDrawerOpen(false)}
+        title="Create milestone"
+        description={`Define a project phase for ${project.name}.`}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setMilestoneDrawerOpen(false)} disabled={mutatingState}>Cancel</Button>
+            <Button type="submit" form="milestone-create-form" loading={mutatingState}>Create milestone</Button>
+          </>
+        }
+      >
+        <form
+          id="milestone-create-form"
+          className="space-y-4"
+          noValidate
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!workspace?.id || !user || !role) return;
+            setMilestoneError(null);
+            setMutatingState(true);
+            try {
+              const updated = await createProjectMilestone({
+                workspaceId: workspace.id,
+                projectId: project.id,
+                actorUserId: user.id,
+                actorRole: role,
+                actorName: user.full_name,
+                name: milestoneName,
+                description: milestoneDescription,
+                target_date: milestoneTargetDate,
+              });
+              setProject(updated);
+              setMilestoneDrawerOpen(false);
+              setMilestoneName('');
+              setMilestoneDescription('');
+              setMilestoneTargetDate('');
+              pushToast({ title: 'Milestone created', description: `${milestoneName.trim()} was added.`, variant: 'success' });
+            } catch (err) {
+              setMilestoneError(err instanceof ProjectError ? err.message : 'Unable to create milestone.');
+            } finally {
+              setMutatingState(false);
+            }
+          }}
+        >
+          {milestoneError && <div role="alert" className="rounded-[var(--radius-control)] border border-[var(--color-error)]/30 bg-[var(--color-error-bg)] p-3 text-[13px] text-[var(--color-error-text)]">{milestoneError}</div>}
+          <Input label="Milestone name" value={milestoneName} onChange={(e) => setMilestoneName(e.target.value)} required />
+          <Textarea label="Description" value={milestoneDescription} onChange={(e) => setMilestoneDescription(e.target.value)} rows={3} />
+          <Input label="Target date" type="date" value={milestoneTargetDate} onChange={(e) => setMilestoneTargetDate(e.target.value)} required />
+        </form>
+      </Drawer>
+
+      {/* Create Deliverable drawer */}
+      <Drawer
+        open={deliverableDrawerOpen}
+        onClose={() => setDeliverableDrawerOpen(false)}
+        title="Assign deliverable"
+        description="Create a deliverable and assign it to one project team member."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setDeliverableDrawerOpen(false)} disabled={mutatingState}>Cancel</Button>
+            <Button type="submit" form="deliverable-create-form" loading={mutatingState}>Create deliverable</Button>
+          </>
+        }
+      >
+        <form
+          id="deliverable-create-form"
+          className="space-y-4"
+          noValidate
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!workspace?.id || !user || !role) return;
+            setDeliverableError(null);
+            setMutatingState(true);
+            try {
+              const updated = await createProjectDeliverable({
+                workspaceId: workspace.id,
+                projectId: project.id,
+                actorUserId: user.id,
+                actorRole: role,
+                actorName: user.full_name,
+                milestoneId: deliverableMilestoneId,
+                title: deliverableTitle,
+                description: deliverableDescription,
+                assignee_user_id: deliverableAssigneeId,
+                due_date: deliverableDueDate || undefined,
+              });
+              setProject(updated);
+              setDeliverableDrawerOpen(false);
+              setDeliverableTitle('');
+              setDeliverableDescription('');
+              setDeliverableMilestoneId('');
+              setDeliverableAssigneeId('');
+              setDeliverableDueDate('');
+              pushToast({ title: 'Deliverable created', description: 'Deliverable assigned and visible in Progress.', variant: 'success' });
+            } catch (err) {
+              setDeliverableError(err instanceof ProjectError ? err.message : 'Unable to create deliverable.');
+            } finally {
+              setMutatingState(false);
+            }
+          }}
+        >
+          {deliverableError && <div role="alert" className="rounded-[var(--radius-control)] border border-[var(--color-error)]/30 bg-[var(--color-error-bg)] p-3 text-[13px] text-[var(--color-error-text)]">{deliverableError}</div>}
+          <Input label="Deliverable title" value={deliverableTitle} onChange={(e) => setDeliverableTitle(e.target.value)} required />
+          <Textarea label="Description" value={deliverableDescription} onChange={(e) => setDeliverableDescription(e.target.value)} rows={3} />
+          <Select label="Milestone" value={deliverableMilestoneId} onChange={(e) => setDeliverableMilestoneId(e.target.value)} placeholder="Select milestone" options={project.milestones.map((m) => ({ value: m.id, label: `${m.name} (${formatProjectDate(m.target_date)})` }))} required />
+          <Select label="Assigned member" value={deliverableAssigneeId} onChange={(e) => setDeliverableAssigneeId(e.target.value)} placeholder="Select team member" options={project.assigned_members.map((m) => ({ value: m.user_id, label: `${m.full_name} (${m.role})` }))} required />
+          <Input label="Due date (optional)" type="date" value={deliverableDueDate} onChange={(e) => setDeliverableDueDate(e.target.value)} />
+          {project.milestones.length === 0 && <p className="text-[12px] text-[var(--color-warning-text)]">Create a milestone first before assigning deliverables.</p>}
+          {project.assigned_members.length === 0 && <p className="text-[12px] text-[var(--color-warning-text)]">Assign team members to this project before creating deliverables.</p>}
+        </form>
+      </Drawer>
+
+      {/* Review deliverable drawer */}
+      <Drawer
+        open={reviewDrawerOpen}
+        onClose={() => { if (!reviewSubmitting) { setReviewDrawerOpen(false); setReviewingDeliverable(null); setReviewComment(''); setReviewError(null); } }}
+        title={reviewingDeliverable ? `Review: ${reviewingDeliverable.title}` : 'Review deliverable'}
+        description="Approve submitted work or request a revision with feedback."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => { setReviewDrawerOpen(false); setReviewingDeliverable(null); setReviewComment(''); setReviewError(null); }} disabled={!!reviewSubmitting}>Close</Button>
+            <Button variant="outline" loading={reviewSubmitting === 'revision'} disabled={!reviewingDeliverable || !!reviewSubmitting} onClick={async () => { if (!workspace?.id || !user || !role || !reviewingDeliverable) return; setReviewError(null); setReviewSubmitting('revision'); try { const updated = await reviewDeliverable({ workspaceId: workspace.id, projectId: project.id, deliverableId: reviewingDeliverable.id, actorUserId: user.id, actorRole: role, actorName: user.full_name, decision: 'Revision requested', comment: reviewComment }); setProject(updated); setReviewDrawerOpen(false); setReviewingDeliverable(null); setReviewComment(''); pushToast({ title: 'Revision requested', description: 'Your comment was saved for the assignee.', variant: 'warning' }); } catch (err) { setReviewError(err instanceof ProjectError ? err.message : 'Unable to request revision.'); } finally { setReviewSubmitting(null); } }}>Request revision</Button>
+            <Button loading={reviewSubmitting === 'approve'} disabled={!reviewingDeliverable || !!reviewSubmitting} onClick={async () => { if (!workspace?.id || !user || !role || !reviewingDeliverable) return; setReviewError(null); setReviewSubmitting('approve'); try { const updated = await reviewDeliverable({ workspaceId: workspace.id, projectId: project.id, deliverableId: reviewingDeliverable.id, actorUserId: user.id, actorRole: role, actorName: user.full_name, decision: 'Approved', comment: reviewComment }); setProject(updated); setReviewDrawerOpen(false); setReviewingDeliverable(null); setReviewComment(''); pushToast({ title: 'Deliverable approved', description: 'Overall progress recalculated automatically.', variant: 'success' }); } catch (err) { setReviewError(err instanceof ProjectError ? err.message : 'Unable to approve deliverable.'); } finally { setReviewSubmitting(null); } }}>Approve</Button>
+          </>
+        }
+      >
+        {reviewingDeliverable && (
+          <div className="space-y-4">
+            {reviewError && <div role="alert" className="rounded-[var(--radius-control)] border border-[var(--color-error)]/30 bg-[var(--color-error-bg)] p-3 text-[13px] text-[var(--color-error-text)]">{reviewError}</div>}
+            <div className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-secondary)] p-3 text-[13px]">
+              <div className="flex flex-wrap items-center gap-2"><Badge tone={deliverableTone(reviewingDeliverable.status)}>{reviewingDeliverable.status}</Badge><span className="text-[var(--color-text-secondary)]">Assignee: <span className="font-medium text-[var(--color-text-primary)]">{reviewingDeliverable.assignee_name}</span></span></div>
+              <p className="mt-2 text-[var(--color-text-secondary)]">{reviewingDeliverable.description || 'No description provided.'}</p>
+            </div>
+            <div>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--color-text-muted)]">Latest submission</p>
+              {reviewingDeliverable.latest_submission ? (
+                <div className="mt-2 rounded-[var(--radius-control)] border border-[var(--color-border)] p-3">
+                  <p className="text-[14px] font-medium text-[var(--color-text-primary)]">{reviewingDeliverable.latest_submission.name}</p>
+                  <p className="mt-1 text-[12px] text-[var(--color-text-secondary)]">{reviewingDeliverable.latest_submission.type === 'link' ? 'Link' : 'File'} • {formatTimestamp(reviewingDeliverable.latest_submission.submitted_at)} by {reviewingDeliverable.latest_submission.submitted_by_name}</p>
+                  {reviewingDeliverable.latest_submission.url && <a href={reviewingDeliverable.latest_submission.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[13px] font-medium text-[var(--color-primary)] hover:underline"><ExternalLink className="h-3.5 w-3.5" />Open submission</a>}
+                  {reviewingDeliverable.latest_submission.note && <p className="mt-2 text-[13px] text-[var(--color-text-secondary)]">Note: {reviewingDeliverable.latest_submission.note}</p>}
+                </div>
+              ) : <p className="mt-2 text-[13px] text-[var(--color-text-muted)]">No submission yet.</p>}
+            </div>
+            <Textarea label="Review comment" placeholder="Add feedback for the team member (required for revision requests)" value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} rows={4} />
+          </div>
+        )}
+      </Drawer>
 
       {/* Add / Edit File drawer */}
       <Drawer

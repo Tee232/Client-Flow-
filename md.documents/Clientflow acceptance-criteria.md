@@ -72,7 +72,7 @@ The acceptance criteria will serve as the reference for implementation validatio
 
 ## 4. Project management
 
-*(Individual task management, subtasks, and task-level assignments are excluded from V1.)*
+*(Complex task management, subtasks, dependencies, and task boards are excluded from V1. A lightweight milestone/deliverable Project Progress workflow is included.)*
 
 ### AC-05: View projects (List and Board views)
 
@@ -86,15 +86,15 @@ The acceptance criteria will serve as the reference for implementation validatio
 
 **Given:** An authenticated workspace owner.
 
-**When:** The owner submits valid project information (project name, client name, description, status, progress, due date, and assigned team member).
+**When:** The owner submits valid project information (project name, client name, description, status, due date, and assigned team members).
 
 **Then:** The system creates the project and displays it in both List and Board views and at `/projects/:projectId`.
 
-### AC-07: Update assigned project
+### AC-07: Owner manages project details
 
-**Given:** An authenticated team member assigned to a project.
+**Given:** An authenticated workspace owner.
 
-**When:** The member opens `/projects/:projectId` and updates a permitted project field.
+**When:** The owner opens `/projects/:projectId` and updates project details.
 
 **Then:** The system saves the change and persists it across views.
 
@@ -102,9 +102,83 @@ The acceptance criteria will serve as the reference for implementation validatio
 
 **Given:** An authenticated team member.
 
-**When:** The member attempts an action reserved for workspace owners (creating, deleting, reassigning, or editing unassigned projects).
+**When:** The member attempts an action reserved for workspace owners (creating, deleting, editing project core details, or managing milestones/deliverables/reviews).
 
 **Then:** The system rejects the unauthorized action.
+
+## 4A. Project Progress workflow
+
+### AC-P01: Owner creates milestone
+
+**Given:** An authenticated workspace owner on `/projects/:projectId` Progress tab.
+
+**When:** The owner creates a milestone with name, description, and target date.
+
+**Then:** The milestone is saved, displayed in the Progress tab, and an activity entry is recorded.
+
+### AC-P02: Owner assigns deliverable
+
+**Given:** An authenticated workspace owner and an existing milestone.
+
+**When:** The owner creates a deliverable with title and assigns it to one Team Member.
+
+**Then:** The deliverable appears under the milestone with assignee, status (`Not started`), and an activity entry is recorded.
+
+### AC-P03: Member updates deliverable status
+
+**Given:** An authenticated Team Member assigned to a deliverable.
+
+**When:** The member changes the deliverable status to `In progress`.
+
+**Then:** The status is saved, visible to Owner and assignee, and an activity entry is recorded.
+
+### AC-P04: Member submits deliverable work
+
+**Given:** An authenticated Team Member assigned to a deliverable.
+
+**When:** The member submits work via file/link and marks it as `Submitted`.
+
+**Then:** The submission details are saved, status becomes `Submitted`, and an activity entry is recorded with actor and timestamp.
+
+### AC-P05: Owner requests revision
+
+**Given:** An authenticated workspace owner reviewing a `Submitted` deliverable.
+
+**When:** The owner requests revision and enters a comment.
+
+**Then:** Status becomes `Revision requested`, the comment is visible to the assignee, and an activity entry is recorded.
+
+### AC-P06: Owner approves deliverable
+
+**Given:** An authenticated workspace owner reviewing a `Submitted` deliverable.
+
+**When:** The owner approves the deliverable.
+
+**Then:** Status becomes `Approved`, the deliverable counts toward progress, and an activity entry is recorded.
+
+### AC-P07: Overall and member progress auto-calculation
+
+**Given:** A project with deliverables in mixed statuses.
+
+**When:** Deliverable statuses/submissions are updated.
+
+**Then:** Overall project progress equals approved/total deliverables (rounded whole %) and individual member progress equals approved/assigned total for that member; values update automatically.
+
+### AC-P08: Project health calculation
+
+**Given:** A project with milestones and deliverables.
+
+**When:** Target dates pass/approach or deliverables remain incomplete.
+
+**Then:** Project health shows `On Track`, `At Risk`, or `Delayed` according to milestone target dates and completion/review state.
+
+### AC-P09: Unauthorized progress actions
+
+**Given:** An authenticated Team Member.
+
+**When:** The member attempts to create/edit milestones, assign deliverables, approve a deliverable, or request revision.
+
+**Then:** The UI hides/disables those actions and local service-layer checks reject the mutation.
 
 ## 5. Team management
 

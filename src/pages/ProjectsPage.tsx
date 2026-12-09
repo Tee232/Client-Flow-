@@ -95,7 +95,7 @@ export function ProjectsPage() {
       : 'all';
 
   const [viewMode, setViewMode] = useState<ViewMode>('list');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') ?? '');
   const [statusFilter, setStatusFilter] = useState<'all' | ProjectStatus>(resolvedInitialStatus);
   const [memberFilter, setMemberFilter] = useState<string>('all');
   const [dueDateFilter, setDueDateFilter] = useState<DueDateFilter>('all');
@@ -110,6 +110,10 @@ export function ProjectsPage() {
     const statusParam = searchParams.get('status');
     if (statusParam && validStatuses.includes(statusParam as ProjectStatus)) {
       setStatusFilter(statusParam as ProjectStatus);
+    }
+    const queryParam = searchParams.get('q');
+    if (queryParam !== null) {
+      setSearchQuery(queryParam);
     }
     if (searchParams.get('create') === 'true' && canCreateProjects) {
       setCreateOpen(true);
@@ -320,14 +324,9 @@ export function ProjectsPage() {
       {/* Search, multi-filters & List/Board view switcher */}
       <div className="space-y-3 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex-1 sm:max-w-md">
-            <Input
-              label="Search projects"
-              placeholder="Search by project or client..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--color-text-muted)]">
+            Search &amp; filters
+          </p>
 
           <div
             role="group"
@@ -363,36 +362,48 @@ export function ProjectsPage() {
           </div>
         </div>
 
-        <div
-          className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
-            isOwner ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
-          }`}
-        >
-          <Select
-            label="Filter by status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'all' | ProjectStatus)}
-            options={STATUS_FILTER_OPTIONS}
-          />
-          <Select
-            label="Filter by member"
-            value={memberFilter}
-            onChange={(e) => setMemberFilter(e.target.value)}
-            options={memberFilterOptions}
-          />
-          <Select
-            label="Filter by due date"
-            value={dueDateFilter}
-            onChange={(e) => setDueDateFilter(e.target.value as DueDateFilter)}
-            options={DUE_DATE_FILTER_OPTIONS}
-          />
-          {isOwner && (
-            <Select
-              label="Visibility"
-              value={visibilityFilter}
-              onChange={(e) => setVisibilityFilter(e.target.value as VisibilityFilter)}
-              options={VISIBILITY_FILTER_OPTIONS}
+        <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${isOwner ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
+          <div className="min-w-0">
+            <Input
+              label="Search projects"
+              placeholder="Project or client..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
             />
+          </div>
+          <div className="min-w-0">
+            <Select
+              label="Filter by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'all' | ProjectStatus)}
+              options={STATUS_FILTER_OPTIONS}
+            />
+          </div>
+          <div className="min-w-0">
+            <Select
+              label="Filter by member"
+              value={memberFilter}
+              onChange={(e) => setMemberFilter(e.target.value)}
+              options={memberFilterOptions}
+            />
+          </div>
+          <div className="min-w-0">
+            <Select
+              label="Filter by date"
+              value={dueDateFilter}
+              onChange={(e) => setDueDateFilter(e.target.value as DueDateFilter)}
+              options={DUE_DATE_FILTER_OPTIONS}
+            />
+          </div>
+          {isOwner && (
+            <div className="min-w-0">
+              <Select
+                label="Visibility"
+                value={visibilityFilter}
+                onChange={(e) => setVisibilityFilter(e.target.value as VisibilityFilter)}
+                options={VISIBILITY_FILTER_OPTIONS}
+              />
+            </div>
           )}
         </div>
       </div>

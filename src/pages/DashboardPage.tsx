@@ -1,4 +1,4 @@
-import { AlertCircle, FolderKanban, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertCircle, FolderKanban, Plus, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -7,9 +7,8 @@ import {
   TeamOversightCard,
   UpcomingDeadlinesCard,
 } from '../components/dashboard';
-import { PageHeader } from '../components/layout';
 import { CreateProjectModal } from '../components/projects';
-import { Badge, Button, Card } from '../components/ui';
+import { Button, Card } from '../components/ui';
 import { usePermissions } from '../hooks/usePermissions';
 import { useWorkspace } from '../hooks/useWorkspace';
 import { listWorkspaceInvitations } from '../services/invitationService';
@@ -128,56 +127,67 @@ export function DashboardPage() {
 
   const summary = useMemo(() => computeDashboardSummary(projects), [projects]);
 
-  const firstName = user?.full_name?.split(' ')[0] ?? 'there';
-
-  const statusTicker =
+  const firstName = user?.full_name?.trim().split(/\s+/)[0] ?? 'there';
+  const workspaceLabel = workspace?.name ?? 'your workspace';
+  const workspaceLabelWithArticle =
+    /^[aeiou]/i.test(workspaceLabel) && !workspaceLabel.toLowerCase().startsWith('your')
+      ? `an ${workspaceLabel}`
+      : `a ${workspaceLabel}`;
+  const deadlineText = `${summary.upcomingDeadlinesCount} upcoming ${
+    summary.upcomingDeadlinesCount === 1 ? 'deadline' : 'deadlines'
+  }`;
+  const supportingText =
     projects.length === 0
-      ? `Welcome back, ${firstName}. Overview for ${workspace?.name ?? 'your workspace'}.`
-      : `Welcome back, ${firstName}. ${workspace?.name ?? 'Your workspace'} has ${
-          summary.activeProjects
-        } active ${summary.activeProjects === 1 ? 'project' : 'projects'} and ${
-          summary.upcomingDeadlinesCount
-        } upcoming ${summary.upcomingDeadlinesCount === 1 ? 'deadline' : 'deadlines'}.`;
+      ? `You're working in ${workspaceLabel}. Here are ${deadlineText}.`
+      : `You're working in ${workspaceLabelWithArticle} workspace and have ${summary.activeProjects} active ${
+          summary.activeProjects === 1 ? 'project' : 'projects'
+        }. Here are ${deadlineText}.`;
 
   return (
     <div className="space-y-6">
-      <div>
-        {isOwner && (
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <Badge tone="primary" icon={<ShieldCheck className="h-3.5 w-3.5" />}>
-              Workspace Owner
-            </Badge>
-            {workspace?.name && (
-              <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
-                {workspace.name}
-              </span>
+      <div className="border-b border-[var(--color-border)] pb-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="font-[var(--font-heading)] text-[16px] font-medium tracking-tight text-[var(--color-text-secondary)] sm:text-[18px]">
+                Dashboard
+              </p>
+              {workspace?.name && (
+                <>
+                  <span className="hidden h-1 w-1 rounded-full bg-[var(--color-border-strong)] sm:inline-block" aria-hidden="true" />
+                  <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                    {workspace.name}
+                  </p>
+                </>
+              )}
+            </div>
+
+            <h1 className="mt-2 font-[var(--font-heading)] text-[1.5rem] font-bold tracking-tight text-[var(--color-text-primary)]">
+              Welcome back, {firstName} <span aria-hidden="true">👋</span>
+            </h1>
+            <p className="mt-2 max-w-3xl text-[14px] leading-6 text-[var(--color-text-secondary)] sm:text-[15px]">
+              {supportingText}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 lg:pt-1">
+            <Button
+              variant="outline"
+              leftIcon={<FolderKanban className="h-4 w-4" />}
+              onClick={() => navigate('/projects')}
+            >
+              View projects
+            </Button>
+            {canCreateProjects && (
+              <Button
+                leftIcon={<Plus className="h-4 w-4" />}
+                onClick={() => setCreateOpen(true)}
+              >
+                Create project
+              </Button>
             )}
           </div>
-        )}
-
-        <PageHeader
-          title="Dashboard"
-          description={statusTicker}
-          actions={
-            <>
-              <Button
-                variant="outline"
-                leftIcon={<FolderKanban className="h-4 w-4" />}
-                onClick={() => navigate('/projects')}
-              >
-                View projects
-              </Button>
-              {canCreateProjects && (
-                <Button
-                  leftIcon={<Plus className="h-4 w-4" />}
-                  onClick={() => setCreateOpen(true)}
-                >
-                  Create project
-                </Button>
-              )}
-            </>
-          }
-        />
+        </div>
       </div>
 
       {loading || workspaceLoading ? (

@@ -116,7 +116,7 @@ The role must be validated against permitted values.
 
 ### 4.4 projects
 
-Stores workspace project information. Individual task management, subtasks, and task-level assignments are excluded from V1.
+Stores workspace project information. Complex task management, subtasks, and task boards are excluded from V1; a lightweight milestone/deliverable progress workflow is included.
 
 | Field | Type | Description |
 |---|---|---|
@@ -126,13 +126,66 @@ Stores workspace project information. Individual task management, subtasks, and 
 | client_name | TEXT | Client name |
 | description | TEXT | Project description |
 | status | TEXT | Project status (`Not started`, `In progress`, `In review`, `Completed`, `On hold`) |
-| progress | INTEGER | Completion percentage (0–100) |
+| progress | INTEGER | Overall completion percentage (0–100), auto-calculated from approved deliverables |
+| health | TEXT | Project health (`On Track`, `At Risk`, `Delayed`) derived from milestone dates/progress |
+| start_date | DATE | Project start date |
 | due_date | DATE | Project due date |
-| assigned_to | UUID | Assigned team member (references `profiles.id`) |
+| assigned_members | JSON/relation | Assigned workspace members (lightweight assignment list) |
 | created_at | TIMESTAMPTZ | Creation date |
 | updated_at | TIMESTAMPTZ | Last update |
 
-### 4.5 invitations
+### 4.5 project_milestones (local simulated record)
+
+Stores major project phases for the Progress tab.
+
+| Field | Type | Description |
+|---|---|---|
+| id | UUID | Unique milestone identifier |
+| project_id | UUID | References project |
+| name | TEXT | Milestone name |
+| description | TEXT | Milestone description |
+| target_date | DATE | Milestone target date |
+| created_at | TIMESTAMPTZ | Creation date |
+| updated_at | TIMESTAMPTZ | Last update |
+
+### 4.6 project_deliverables (local simulated record)
+
+Stores lightweight deliverables assigned to one Team Member.
+
+| Field | Type | Description |
+|---|---|---|
+| id | UUID | Unique deliverable identifier |
+| project_id | UUID | References project |
+| milestone_id | UUID | References milestone |
+| title | TEXT | Deliverable title |
+| description | TEXT | Deliverable description |
+| assignee_user_id | UUID | Assigned Team Member (single assignee) |
+| due_date | DATE | Optional deliverable due date |
+| status | TEXT | `Not started`, `In progress`, `Submitted`, `Approved`, `Revision requested` |
+| submission_type | TEXT | `file` or `link` (V1 reference only) |
+| submission_value | TEXT | File name/reference or URL |
+| submitted_at | TIMESTAMPTZ | Latest submission timestamp |
+| review_comment | TEXT | Owner revision/approval comment |
+| reviewed_by | UUID | Owner who reviewed |
+| reviewed_at | TIMESTAMPTZ | Review timestamp |
+| created_at | TIMESTAMPTZ | Creation date |
+| updated_at | TIMESTAMPTZ | Last update |
+
+### 4.7 project_activity (local simulated record)
+
+Stores progress/activity audit entries.
+
+| Field | Type | Description |
+|---|---|---|
+| id | UUID | Unique activity identifier |
+| project_id | UUID | References project |
+| actor_user_id | UUID | Responsible member |
+| actor_name | TEXT | Display name snapshot |
+| type | TEXT | Event type (milestone/deliverable/submission/revision/approval/status) |
+| message | TEXT | Human-readable activity message |
+| created_at | TIMESTAMPTZ | Event timestamp |
+
+### 4.8 invitations
 
 Stores workspace invitations. In V1, owners can invite Team Members only (`role` fixed to `Member`).
 
@@ -276,6 +329,7 @@ Testing in Stage 8 validates the **actual frontend implementation** using **Vite
 - Role-based navigation, UI conditional rendering, and React Router route guards (`/team/invitations/new` denial for Team Members).
 - Mock login validation, invalid credential errors, forgot/reset password flow, session persistence in `localStorage`, and logout.
 - Dashboard summaries & deadlines, Project List/Board views, Create/Update/Delete projects, and Team member listing/removal.
+- Project Progress workflow: milestones, deliverable assignment, member status/submission (file/link), owner review/revision/approval, auto-calculated overall/member progress, project health, and activity history.
 - Locally simulated invitation creation, duplicate/invalid email checks, revocation, and `/invitations/accept` token validation.
 - Service-layer permission and workspace-isolation checks.
 - Light/Dark/System themes and Desktop/Tablet/Mobile responsive layouts.
@@ -293,12 +347,13 @@ The first version will not include:
 
 - Live Supabase provisioning, database migrations, Edge Functions, or real email delivery.
 - Public user registration or self-serve workspace onboarding.
-- Individual task management, subtasks, or task-level assignments.
+- Complex task management (subtasks, dependencies, recurring tasks, time tracking, task boards, multi-assignee deliverables).
 - Inviting additional Workspace Owners (Team Members only).
 - Multiple workspaces per user.
 - Advanced administrative permissions.
 - Subscription and billing infrastructure.
 - Complex notification systems.
+- External cloud file storage (file submissions are references/links in frontend-only V1).
 - Third-party project integrations.
 - Advanced analytics.
 

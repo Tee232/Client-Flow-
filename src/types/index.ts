@@ -11,6 +11,21 @@ export type ProjectStatus =
   | 'Completed'
   | 'On hold';
 
+export type ProjectHealth = 'On Track' | 'At Risk' | 'Delayed';
+
+export type MilestoneStatus = 'Not started' | 'In progress' | 'Completed';
+
+export type DeliverableStatus =
+  | 'Not started'
+  | 'In progress'
+  | 'Submitted'
+  | 'Approved'
+  | 'Revision requested';
+
+export type DeliverableSubmissionType = 'file' | 'link';
+
+export type DeliverableReviewDecision = 'Approved' | 'Revision requested';
+
 export type InvitationStatus = 'Pending' | 'Accepted' | 'Expired' | 'Revoked';
 
 export interface Profile {
@@ -76,7 +91,18 @@ export type ProjectActivityType =
   | 'team_updated'
   | 'resource_updated'
   | 'deactivated'
-  | 'reactivated';
+  | 'reactivated'
+  | 'milestone_created'
+  | 'milestone_updated'
+  | 'milestone_deleted'
+  | 'deliverable_created'
+  | 'deliverable_updated'
+  | 'deliverable_assigned'
+  | 'deliverable_status_updated'
+  | 'deliverable_submitted'
+  | 'deliverable_approved'
+  | 'deliverable_revision_requested'
+  | 'review_comment';
 
 export interface ProjectActivityItem {
   id: string;
@@ -86,6 +112,81 @@ export interface ProjectActivityItem {
   created_at: string;
 }
 
+export interface ProjectMilestone {
+  id: string;
+  project_id: string;
+  name: string;
+  description: string;
+  target_date: string;
+  status: MilestoneStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DeliverableSubmission {
+  id: string;
+  deliverable_id: string;
+  type: DeliverableSubmissionType;
+  name: string;
+  url?: string;
+  note?: string;
+  submitted_by_user_id: string;
+  submitted_by_name: string;
+  submitted_at: string;
+}
+
+export interface DeliverableReviewRecord {
+  id: string;
+  deliverable_id: string;
+  decision: DeliverableReviewDecision;
+  comment: string;
+  reviewer_user_id: string;
+  reviewer_name: string;
+  created_at: string;
+}
+
+export interface ProjectDeliverable {
+  id: string;
+  project_id: string;
+  milestone_id: string;
+  title: string;
+  description: string;
+  assignee_user_id: string;
+  assignee_name: string;
+  due_date?: string;
+  status: DeliverableStatus;
+  submissions: DeliverableSubmission[];
+  review_history: DeliverableReviewRecord[];
+  latest_submission?: DeliverableSubmission | null;
+  latest_review?: DeliverableReviewRecord | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectMemberProgress {
+  user_id: string;
+  full_name: string;
+  assigned_deliverables: number;
+  approved_deliverables: number;
+  progress: number;
+}
+
+export type ProjectBlockerStatus = 'Open' | 'Resolved';
+
+export interface ProjectBlocker {
+  id: string;
+  project_id: string;
+  deliverable_id?: string;
+  title: string;
+  description: string;
+  reported_by_user_id: string;
+  reported_by_name: string;
+  status: ProjectBlockerStatus;
+  created_at: string;
+  resolved_at?: string;
+  resolved_by_name?: string;
+}
+
 export interface Project {
   id: string;
   workspace_id: string;
@@ -93,12 +194,17 @@ export interface Project {
   client_name: string;
   description: string;
   status: ProjectStatus;
-  progress: number;
+  progress: number; // auto-calculated from approved deliverables (overall)
+  health: ProjectHealth;
   start_date: string;
   due_date: string;
   assigned_to: string | null;
   assignee_name?: string | null;
   assigned_members: ProjectAssignedMember[];
+  milestones: ProjectMilestone[];
+  deliverables: ProjectDeliverable[];
+  member_progress: ProjectMemberProgress[];
+  blockers: ProjectBlocker[];
   files: ProjectFile[];
   links: ProjectLink[];
   activity: ProjectActivityItem[];

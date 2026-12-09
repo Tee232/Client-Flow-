@@ -19,7 +19,7 @@ The primary administrator of a workspace. Has permission to manage projects, mem
 
 ### Team Member
 
-A regular workspace participant. Can view workspace information and update assigned projects but cannot perform administrative actions.
+A regular workspace participant. Can view workspace information, update assigned deliverables, and submit work for review but cannot perform administrative actions.
 
 ## 3. Permission matrix
 
@@ -31,7 +31,17 @@ A regular workspace participant. Can view workspace information and update assig
 | View project details | Allowed | Allowed |
 | Create projects | Allowed | Denied |
 | Edit all projects | Allowed | Denied |
-| Update assigned projects (permitted fields) | Allowed | Allowed |
+| Update assigned projects (permitted fields) | Allowed | Denied (V1 project details are owner-managed except deliverable workflow) |
+| Create/edit/delete milestones | Allowed | Denied |
+| Create/edit/delete deliverables | Allowed | Denied |
+| Assign deliverables to a Team Member | Allowed | Denied |
+| View milestones/deliverables/progress | Allowed | Allowed |
+| Update own assigned deliverable status | Allowed (if assigned) | Allowed (own assigned deliverables only) |
+| Submit/resubmit own deliverable work (file/link) | Allowed (if assigned) | Allowed (own assigned deliverables only) |
+| Review submitted deliverables (approve/request revision) | Allowed | Denied |
+| Add revision comment when requesting changes | Allowed (required) | Denied |
+| View project health and member progress | Allowed | Allowed |
+| View progress activity history | Allowed | Allowed |
 | Delete projects | Allowed | Denied |
 | View team members | Allowed | Allowed |
 | Invite Team Members | Allowed | Denied |
@@ -50,10 +60,31 @@ The invitation functionality requires explicit authorization. Owners can invite 
 | Access `/team/invitations/new` directly | Allowed | Denied |
 | Submit Team Member invitation request | Allowed | Denied |
 | Invite another Workspace Owner | Denied (V1) | Denied |
-| Create invitation record | Allowed (via Edge Function) | Denied |
+| Create invitation record | Allowed (local service simulation in V1) | Denied |
 | View invitations (`Pending`, `Accepted`, `Expired`, `Revoked`) | Allowed | Denied |
 | Revoke pending invitation | Allowed | Denied |
 | Resend invitation | Allowed | Denied |
+
+## 4A. Project Progress permissions
+
+Project Progress is a lightweight workflow (milestones + deliverables + review). It does not include subtasks, dependencies, or task boards.
+
+| Action | Owner | Team Member |
+|---|---|---|
+| View Progress tab on project details | Allowed | Allowed |
+| Create milestone | Allowed | Denied |
+| Edit/remove milestone | Allowed | Denied |
+| Create deliverable | Allowed | Denied |
+| Assign/reassign deliverable to one member | Allowed | Denied |
+| Edit/remove deliverable | Allowed | Denied |
+| Update status of own assigned deliverable | Allowed (if assigned) | Allowed (own only) |
+| Submit/resubmit own deliverable work (file/link) | Allowed (if assigned) | Allowed (own only) |
+| Approve submitted deliverable | Allowed | Denied |
+| Request revision with comment | Allowed | Denied |
+| View revision comments and submission history | Allowed | Allowed |
+| View overall project progress / project health | Allowed | Allowed |
+| View individual member progress | Allowed | Allowed |
+| Manually override auto-calculated overall progress | Denied (calculated) | Denied |
 
 ## 5. Authorization enforcement
 

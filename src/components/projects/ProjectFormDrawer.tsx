@@ -1,5 +1,6 @@
-import { AlertCircle } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { AlertCircle, Check, ChevronDown, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { getMemberInitials } from './MemberAvatarStack';
 import {
   ProjectError,
   createProject,
@@ -7,7 +8,7 @@ import {
   type WorkspaceAssignee,
 } from '../../services/projectService';
 import type { Project, ProjectStatus, WorkspaceRole } from '../../types';
-import { Button, Checkbox, Drawer, Input, Select, Textarea } from '../ui';
+import { Button, Drawer, Input, Select, Textarea } from '../ui';
 
 const STATUS_OPTIONS = [
   { value: 'Not started', label: 'Not started' },
@@ -56,6 +57,9 @@ export function ProjectFormDrawer({
   const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState('');
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [memberPickerOpen, setMemberPickerOpen] = useState(false);
+  const [memberSearch, setMemberSearch] = useState('');
+  const memberPickerRef = useRef<HTMLDivElement>(null);
 
   const [errors, setErrors] = useState<{
     name?: string;
@@ -96,7 +100,27 @@ export function ProjectFormDrawer({
     }
     setErrors({});
     setSubmitError(null);
+    setMemberPickerOpen(false);
+    setMemberSearch('');
   }, [open, isEdit, project]);
+
+  useEffect(() => {
+    if (!memberPickerOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (memberPickerRef.current && !memberPickerRef.current.contains(event.target as Node)) {
+        setMemberPickerOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMemberPickerOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [memberPickerOpen]);
 
   const toggleMember = (memberId: string) => {
     setSelectedMemberIds((prev) =>
@@ -105,6 +129,17 @@ export function ProjectFormDrawer({
         : [...prev, memberId]
     );
   };
+
+  const selectedMembers = useMemo(
+    () => assignees.filter((member) => selectedMemberIds.includes(member.id)),
+    [assignees, selectedMemberIds]
+  );
+
+  const filteredAssignees = useMemo(() => {
+    const query = memberSearch.trim().toLowerCase();
+    if (!query) return assignees;
+    return assignees.filter((member) => member.full_name.toLowerCase().includes(query));
+  }, [assignees, memberSearch]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -183,7 +218,8 @@ export function ProjectFormDrawer({
     <Drawer
       open={open}
       onClose={onClose}
-      size="lg"
+      size="xl"
+      floating
       title={isEdit ? 'Edit project' : 'Create project'}
       description={
         isEdit
@@ -271,29 +307,150 @@ export function ProjectFormDrawer({
           />
         </div>
 
-        <fieldset className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-secondary)]/50 p-3.5">
-          <legend className="px-1 text-[13px] font-semibold text-[var(--color-text-primary)]">
-            Assigned team members ({selectedMemberIds.length} selected)
-          </legend>
+        <div className="flex flex-col gap-1.5" ref={memberPickerRef}>
+          <label
+            htmlFor="project-assignees-trigger"
+            className="text-[14px] font-semibold text-[var(--color-text-primary)]"
+          >
+            Assigned team members
+          </label>
 
-          {assignees.length === 0 ? (
-            <p className="py-2 text-[13px] text-[var(--color-text-muted)]">
-              No workspace members available for assignment.
+          <div className="relative">
+            <button
+              id="project-assignees-trigger"
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={memberPickerOpen}
+              aria-controls="project-assignees-listbox"
+              onClick={() => setMemberPickerOpen((prev) => !prev)}
+              className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-left text-[14px] text-[var(--color-text-primary)] transition-[border-color,box-shadow,background-color] duration-150 hover:border-[var(--color-border-strong)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/25 focus:border-[var(--color-primary)] cursor-pointer"
+            >
+              <span className="min-w-0 flex-1">
+                {selectedMembers.length === 0 ? (
+                  <span className="text-[var(--color-text-muted)]">Select team members...</span>
+                ) : (
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    {selectedMembers.slice(0, 3).map((member) => (
+                      <span
+                        key={member.id}
+                        className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--color-primary-subtle)] px-2 py-1 text-[12px] font-semibold text-[var(--color-primary)]"
+                      >
+                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-surface)] text-[10px] font-bold text-[var(--color-primary)] ring-1 ring-[var(--color-border)]">
+                          {getMemberInitials(member.full_name)}
+                        </span>
+                        <span className="max-w-[120px] truncate">{member.full_name}</span>
+                      </span>
+                    ))}
+                    {selectedMembers.length > 3 && (
+                      <span className="text-[12px] font-semibold text-[var(--color-text-secondary)]">
+                        +{selectedMembers.length - 3} more
+                      </span>
+                    )}
+                  </span>
+                )}
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-[var(--color-text-secondary)] transition-transform duration-150 ${memberPickerOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {memberPickerOpen && (
+              <div
+                id="project-assignees-listbox"
+                role="listbox"
+                aria-multiselectable="true"
+                aria-label="Assign team members"
+                className="absolute z-30 mt-1.5 w-full rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-2 shadow-[var(--shadow-md)]"
+              >
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" aria-hidden="true" />
+                  <input
+                    type="text"
+                    value={memberSearch}
+                    onChange={(e) => setMemberSearch(e.target.value)}
+                    placeholder="Search members..."
+                    aria-label="Search team members"
+                    className="h-10 w-full rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg)] py-2 pl-9 pr-3 text-[13px] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/25"
+                  />
+                </div>
+
+                <div className="mt-2 max-h-60 overflow-y-auto pr-1">
+                  {assignees.length === 0 ? (
+                    <p className="px-2 py-3 text-[13px] text-[var(--color-text-muted)]">
+                      No workspace members available for assignment.
+                    </p>
+                  ) : filteredAssignees.length === 0 ? (
+                    <p className="px-2 py-3 text-[13px] text-[var(--color-text-muted)]">
+                      No members match “{memberSearch.trim()}”.
+                    </p>
+                  ) : (
+                    <ul className="space-y-0.5">
+                      {filteredAssignees.map((member) => {
+                        const selected = selectedMemberIds.includes(member.id);
+                        return (
+                          <li key={member.id}>
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={selected}
+                              onClick={() => toggleMember(member.id)}
+                              className={`flex w-full items-center gap-3 rounded-[var(--radius-xs)] px-2.5 py-2 text-left transition-colors duration-150 cursor-pointer ${
+                                selected
+                                  ? 'bg-[var(--color-surface-secondary)]'
+                                  : 'hover:bg-[var(--color-surface-secondary)]'
+                              }`}
+                            >
+                              <span
+                                className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
+                                  selected
+                                    ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white'
+                                    : 'border-[var(--color-border-strong)] bg-[var(--color-surface)] text-transparent'
+                                }`}
+                                aria-hidden="true"
+                              >
+                                <Check className="h-3 w-3" />
+                              </span>
+                              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-subtle)] text-[10px] font-bold text-[var(--color-primary)] ring-1 ring-[var(--color-border)]">
+                                {getMemberInitials(member.full_name)}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-[13px] font-semibold text-[var(--color-text-primary)]">
+                                  {member.full_name}
+                                </span>
+                                <span className="block truncate text-[11px] text-[var(--color-text-muted)]">
+                                  {member.role}
+                                </span>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[12px] text-[var(--color-text-muted)]">
+              {selectedMembers.length === 0
+                ? 'No team members assigned yet.'
+                : `${selectedMembers.length} selected: ${selectedMembers.map((m) => m.full_name).join(', ')}`}
             </p>
-          ) : (
-            <div className="mt-1 grid grid-cols-1 gap-1 sm:grid-cols-2">
-              {assignees.map((member) => (
-                <Checkbox
-                  key={member.id}
-                  label={member.full_name}
-                  description={member.role}
-                  checked={selectedMemberIds.includes(member.id)}
-                  onChange={() => toggleMember(member.id)}
-                />
-              ))}
-            </div>
-          )}
-        </fieldset>
+            {selectedMembers.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedMemberIds([])}
+                className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
       </form>
     </Drawer>
   );

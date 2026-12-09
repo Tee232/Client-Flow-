@@ -1,12 +1,23 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 import type {
+  DeliverableReviewDecision,
+  DeliverableReviewRecord,
+  DeliverableStatus,
+  DeliverableSubmission,
+  DeliverableSubmissionType,
+  MilestoneStatus,
   Profile,
   Project,
   ProjectActivityItem,
   ProjectActivityType,
   ProjectAssignedMember,
+  ProjectDeliverable,
   ProjectFile,
+  ProjectHealth,
   ProjectLink,
+  ProjectMemberProgress,
+  ProjectBlocker,
+  ProjectMilestone,
   ProjectStatus,
   WorkspaceMember,
   WorkspaceRole,
@@ -108,11 +119,107 @@ export interface UpdateProjectLinkInput {
   category?: string;
 }
 
+export interface CreateMilestoneInput {
+  workspaceId: string;
+  projectId: string;
+  actorUserId: string;
+  actorRole: WorkspaceRole;
+  actorName: string;
+  name: string;
+  description: string;
+  target_date: string;
+  status?: MilestoneStatus;
+}
+
+export interface UpdateMilestoneInput {
+  workspaceId: string;
+  projectId: string;
+  milestoneId: string;
+  actorUserId: string;
+  actorRole: WorkspaceRole;
+  actorName: string;
+  name?: string;
+  description?: string;
+  target_date?: string;
+  status?: MilestoneStatus;
+}
+
+export interface DeleteMilestoneInput {
+  workspaceId: string;
+  projectId: string;
+  milestoneId: string;
+  actorUserId: string;
+  actorRole: WorkspaceRole;
+  actorName: string;
+}
+
+export interface CreateDeliverableInput {
+  workspaceId: string;
+  projectId: string;
+  milestoneId: string;
+  actorUserId: string;
+  actorRole: WorkspaceRole;
+  actorName: string;
+  title: string;
+  description: string;
+  assignee_user_id: string;
+  due_date?: string;
+}
+
+export interface UpdateDeliverableInput {
+  workspaceId: string;
+  projectId: string;
+  deliverableId: string;
+  actorUserId: string;
+  actorRole: WorkspaceRole;
+  actorName: string;
+  milestoneId?: string;
+  title?: string;
+  description?: string;
+  assignee_user_id?: string;
+  due_date?: string;
+}
+
+export interface UpdateDeliverableStatusInput {
+  workspaceId: string;
+  projectId: string;
+  deliverableId: string;
+  actorUserId: string;
+  actorRole: WorkspaceRole;
+  actorName: string;
+  status: DeliverableStatus;
+}
+
+export interface SubmitDeliverableInput {
+  workspaceId: string;
+  projectId: string;
+  deliverableId: string;
+  actorUserId: string;
+  actorRole: WorkspaceRole;
+  actorName: string;
+  submissionType: DeliverableSubmissionType;
+  name: string;
+  url?: string;
+  note?: string;
+}
+
+export interface ReviewDeliverableInput {
+  workspaceId: string;
+  projectId: string;
+  deliverableId: string;
+  actorUserId: string;
+  actorRole: WorkspaceRole;
+  actorName: string;
+  decision: DeliverableReviewDecision;
+  comment: string;
+}
+
 export interface WorkspaceAssignee {
   id: string;
   full_name: string;
   email: string;
   role: WorkspaceRole;
+  job_title?: string;
 }
 
 export class ProjectError extends Error {
@@ -128,14 +235,20 @@ const PREVIEW_ASSIGNEES: WorkspaceAssignee[] = [
     full_name: 'Alex Morgan',
     email: 'owner@clientflow.studio',
     role: 'Owner',
+    job_title: 'Creative Director',
   },
   {
     id: '00000000-0000-0000-0000-000000000102',
     full_name: 'Jordan Lee',
     email: 'member@clientflow.studio',
     role: 'Member',
+    job_title: 'Brand Designer',
   },
 ];
+
+function createId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 function createActivity(
   type: ProjectActivityType,
@@ -144,7 +257,7 @@ function createActivity(
   createdAt = new Date().toISOString()
 ): ProjectActivityItem {
   return {
-    id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    id: createId('act'),
     type,
     message,
     actor_name: actorName,
@@ -153,6 +266,11 @@ function createActivity(
 }
 
 function getPreviewSeedProjects(): Project[] {
+  const seed = getPreviewSeedProjectsRaw();
+  return seed.map((p) => normalizeProject(p));
+}
+
+function getPreviewSeedProjectsRaw(): Array<Partial<Project> & Pick<Project, 'id' | 'workspace_id' | 'name' | 'client_name' | 'status' | 'progress' | 'due_date' | 'created_at' | 'updated_at'>> {
   const now = new Date();
   const offsetIsoDate = (daysFromNow: number): string => {
     const d = new Date(now);
@@ -254,6 +372,19 @@ function getPreviewSeedProjects(): Project[] {
           message: 'Created project Brand Identity Refresh for Northstar Goods',
           actor_name: 'Alex Morgan',
           created_at: '2026-11-01T09:00:00.000Z',
+        },
+      ],
+      blockers: [
+        {
+          id: 'blk-1001',
+          project_id: '10000000-0000-0000-0000-000000000001',
+          deliverable_id: 'del-1001',
+          title: 'Client feedback pending on logo direction',
+          description: 'Northstar stakeholders have not confirmed which concept to move forward with, which may delay launch asset production.',
+          reported_by_user_id: '00000000-0000-0000-0000-000000000102',
+          reported_by_name: 'Jordan Lee',
+          status: 'Open',
+          created_at: '2026-11-26T09:20:00.000Z',
         },
       ],
       is_active: true,
@@ -431,6 +562,160 @@ function getPreviewSeedProjects(): Project[] {
   ];
 }
 
+function asString(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function normalizeMilestoneStatus(value: unknown): MilestoneStatus {
+  return value === 'In progress' || value === 'Completed' || value === 'Not started'
+    ? value
+    : 'Not started';
+}
+
+function normalizeDeliverableStatus(value: unknown): DeliverableStatus {
+  return value === 'In progress' ||
+    value === 'Submitted' ||
+    value === 'Approved' ||
+    value === 'Revision requested' ||
+    value === 'Not started'
+    ? value
+    : 'Not started';
+}
+
+function isPastDate(dateStr: string, today = new Date()): boolean {
+  const date = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return false;
+  const t = new Date(today);
+  t.setHours(0, 0, 0, 0);
+  return date < t;
+}
+
+function computeMemberProgress(deliverables: ProjectDeliverable[], assignedMembers: ProjectAssignedMember[]): ProjectMemberProgress[] {
+  const membersById = new Map<string, ProjectMemberProgress>();
+  for (const member of assignedMembers) {
+    membersById.set(member.user_id, {
+      user_id: member.user_id,
+      full_name: member.full_name,
+      assigned_deliverables: 0,
+      approved_deliverables: 0,
+      progress: 0,
+    });
+  }
+  for (const d of deliverables) {
+    const current = membersById.get(d.assignee_user_id) ?? {
+      user_id: d.assignee_user_id,
+      full_name: d.assignee_name,
+      assigned_deliverables: 0,
+      approved_deliverables: 0,
+      progress: 0,
+    };
+    current.assigned_deliverables += 1;
+    if (d.status === 'Approved') current.approved_deliverables += 1;
+    membersById.set(d.assignee_user_id, current);
+  }
+  return Array.from(membersById.values()).map((m) => ({
+    ...m,
+    progress: m.assigned_deliverables > 0 ? Math.round((m.approved_deliverables / m.assigned_deliverables) * 100) : 0,
+  }));
+}
+
+function computeProjectProgress(deliverables: ProjectDeliverable[], fallback = 0): number {
+  if (deliverables.length === 0) return clampProgress(fallback);
+  const approved = deliverables.filter((d) => d.status === 'Approved').length;
+  return Math.round((approved / deliverables.length) * 100);
+}
+
+function computeProjectHealth(project: Pick<Project, 'due_date' | 'progress' | 'milestones' | 'deliverables'>): ProjectHealth {
+  const hasReviewWork = project.deliverables.some((d) => d.status === 'Submitted' || d.status === 'Revision requested');
+  const overdueMilestone = project.milestones.some((m) => m.status !== 'Completed' && isPastDate(m.target_date));
+  const projectOverdue = project.progress < 100 && isPastDate(project.due_date);
+  if (projectOverdue || overdueMilestone) return 'Delayed';
+  if (hasReviewWork) return 'At Risk';
+  return 'On Track';
+}
+
+function normalizeMilestone(raw: Partial<ProjectMilestone> & { id?: string; name?: string }, projectId: string, fallbackDate: string): ProjectMilestone {
+  return {
+    id: asString(raw.id, createId('ms')),
+    project_id: projectId,
+    name: asString(raw.name, 'Untitled milestone').trim() || 'Untitled milestone',
+    description: asString(raw.description),
+    target_date: asString(raw.target_date, fallbackDate),
+    status: normalizeMilestoneStatus(raw.status),
+    created_at: asString(raw.created_at, fallbackDate),
+    updated_at: asString(raw.updated_at, asString(raw.created_at, fallbackDate)),
+  };
+}
+
+function normalizeSubmission(raw: Partial<DeliverableSubmission> & { id?: string }, deliverableId: string, fallbackDate: string): DeliverableSubmission {
+  const type: DeliverableSubmissionType = raw.type === 'file' ? 'file' : 'link';
+  return {
+    id: asString(raw.id, createId('sub')),
+    deliverable_id: deliverableId,
+    type,
+    name: asString(raw.name, type === 'file' ? 'File submission' : 'Link submission'),
+    url: raw.url ? asString(raw.url) : undefined,
+    note: raw.note ? asString(raw.note) : undefined,
+    submitted_by_user_id: asString(raw.submitted_by_user_id, ''),
+    submitted_by_name: asString(raw.submitted_by_name, 'Team Member'),
+    submitted_at: asString(raw.submitted_at, fallbackDate),
+  };
+}
+
+function normalizeReview(raw: Partial<DeliverableReviewRecord> & { id?: string }, deliverableId: string, fallbackDate: string): DeliverableReviewRecord {
+  const decision: DeliverableReviewDecision = raw.decision === 'Approved' ? 'Approved' : 'Revision requested';
+  return {
+    id: asString(raw.id, createId('rev')),
+    deliverable_id: deliverableId,
+    decision,
+    comment: asString(raw.comment),
+    reviewer_user_id: asString(raw.reviewer_user_id, ''),
+    reviewer_name: asString(raw.reviewer_name, 'Workspace Owner'),
+    created_at: asString(raw.created_at, fallbackDate),
+  };
+}
+
+function normalizeDeliverable(
+  raw: Partial<ProjectDeliverable> & { id?: string; title?: string },
+  project: Pick<Project, 'id' | 'due_date' | 'assigned_members'>,
+  milestoneIds: Set<string>,
+  fallbackDate: string
+): ProjectDeliverable {
+  const id = asString(raw.id, createId('del'));
+  const milestoneId = asString(raw.milestone_id);
+  const resolvedMilestoneId = milestoneIds.has(milestoneId) ? milestoneId : (Array.from(milestoneIds)[0] ?? '');
+  const assigneeFromProject = project.assigned_members.find((m) => m.user_id === raw.assignee_user_id);
+  const submissions = Array.isArray(raw.submissions)
+    ? (raw.submissions as Partial<DeliverableSubmission>[]).map((s) => normalizeSubmission(s, id, fallbackDate))
+    : [];
+  const reviewHistory = Array.isArray(raw.review_history)
+    ? (raw.review_history as Partial<DeliverableReviewRecord>[]).map((r) => normalizeReview(r, id, fallbackDate))
+    : [];
+  const latestSubmission = raw.latest_submission
+    ? normalizeSubmission(raw.latest_submission as Partial<DeliverableSubmission>, id, fallbackDate)
+    : (submissions[0] ?? null);
+  const latestReview = raw.latest_review
+    ? normalizeReview(raw.latest_review as Partial<DeliverableReviewRecord>, id, fallbackDate)
+    : (reviewHistory[0] ?? null);
+  return {
+    id,
+    project_id: project.id,
+    milestone_id: resolvedMilestoneId,
+    title: asString(raw.title, 'Untitled deliverable').trim() || 'Untitled deliverable',
+    description: asString(raw.description),
+    assignee_user_id: asString(raw.assignee_user_id, assigneeFromProject?.user_id ?? project.assigned_members[0]?.user_id ?? ''),
+    assignee_name: asString(raw.assignee_name, assigneeFromProject?.full_name ?? project.assigned_members[0]?.full_name ?? 'Unassigned'),
+    due_date: raw.due_date ? asString(raw.due_date) : undefined,
+    status: normalizeDeliverableStatus(raw.status),
+    submissions,
+    review_history: reviewHistory,
+    latest_submission: latestSubmission,
+    latest_review: latestReview,
+    created_at: asString(raw.created_at, fallbackDate),
+    updated_at: asString(raw.updated_at, asString(raw.created_at, fallbackDate)),
+  };
+}
+
 function getPreviewAssigneeCatalog(): WorkspaceAssignee[] {
   try {
     const raw = localStorage.getItem(PREVIEW_MEMBERS_KEY);
@@ -443,6 +728,7 @@ function getPreviewAssigneeCatalog(): WorkspaceAssignee[] {
           full_name: m.profile!.full_name,
           email: m.profile!.email,
           role: m.role,
+          job_title: m.job_title,
         }));
       if (mapped.length > 0) return mapped;
     }
@@ -472,25 +758,70 @@ function normalizeProject(raw: Partial<Project> & Pick<Project, 'id' | 'workspac
     ];
   }
 
-  return {
+  const base: Project = {
     id: raw.id,
     workspace_id: raw.workspace_id,
     name: raw.name,
     client_name: raw.client_name,
     description: raw.description ?? '',
     status: raw.status,
-    progress: raw.progress,
+    progress: clampProgress(raw.progress),
+    health: (raw.health === 'At Risk' || raw.health === 'Delayed' || raw.health === 'On Track') ? raw.health : 'On Track',
     start_date: raw.start_date ?? raw.created_at.slice(0, 10),
     due_date: raw.due_date,
     assigned_to: assignedMembers[0]?.user_id ?? raw.assigned_to ?? null,
     assignee_name: assignedMembers[0]?.full_name ?? raw.assignee_name ?? null,
     assigned_members: assignedMembers,
+    milestones: [],
+    deliverables: [],
+    member_progress: [],
+    blockers: Array.isArray((raw as Partial<Project>).blockers) ? ((raw as Partial<Project>).blockers as ProjectBlocker[]).map((b) => ({
+      id: asString((b as any).id, createId('blk')),
+      project_id: raw.id,
+      deliverable_id: (b as any).deliverable_id ? asString((b as any).deliverable_id) : undefined,
+      title: asString((b as any).title, 'Untitled blocker'),
+      description: asString((b as any).description),
+      reported_by_user_id: asString((b as any).reported_by_user_id),
+      reported_by_name: asString((b as any).reported_by_name, 'Team Member'),
+      status: (b as any).status === 'Resolved' ? 'Resolved' : 'Open',
+      created_at: asString((b as any).created_at, raw.created_at),
+      resolved_at: (b as any).resolved_at ? asString((b as any).resolved_at) : undefined,
+      resolved_by_name: (b as any).resolved_by_name ? asString((b as any).resolved_by_name) : undefined,
+    })) : [],
     files: Array.isArray(raw.files) ? raw.files : [],
     links: Array.isArray(raw.links) ? raw.links : [],
     activity: Array.isArray(raw.activity) ? raw.activity : [],
     is_active: raw.is_active !== false,
     created_at: raw.created_at,
     updated_at: raw.updated_at,
+  };
+
+  const milestones = Array.isArray((raw as Partial<Project>).milestones)
+    ? ((raw as Partial<Project>).milestones as Partial<ProjectMilestone>[])
+        .map((m) => normalizeMilestone(m, base.id, raw.created_at))
+    : [];
+  const milestoneIds = new Set(milestones.map((m) => m.id));
+  const deliverables = Array.isArray((raw as Partial<Project>).deliverables)
+    ? ((raw as Partial<Project>).deliverables as Partial<ProjectDeliverable>[])
+        .map((d) => normalizeDeliverable(d, base, milestoneIds, raw.created_at))
+        // drop deliverables whose milestone was missing and no milestones exist at all (legacy) -> keep none
+        .filter((d) => d.milestone_id || milestones.length === 0)
+    : [];
+
+  // Backward-compatible normalization for legacy localStorage projects (no milestones/deliverables)
+  // Keep existing records intact; do not fabricate deliverables. Progress/health are derived only when deliverables exist.
+  const normalizedDeliverables = deliverables.filter((d) => milestoneIds.has(d.milestone_id));
+  const memberProgress = computeMemberProgress(normalizedDeliverables, assignedMembers);
+  const progress = normalizedDeliverables.length > 0 ? computeProjectProgress(normalizedDeliverables, base.progress) : clampProgress(base.progress);
+  const health = computeProjectHealth({ due_date: base.due_date, progress, milestones, deliverables: normalizedDeliverables });
+
+  return {
+    ...base,
+    milestones,
+    deliverables: normalizedDeliverables,
+    member_progress: memberProgress,
+    progress,
+    health,
   };
 }
 
@@ -711,18 +1042,28 @@ export async function createProject(input: CreateProjectInput): Promise<Project>
     const actorName = input.actorName || 'Alex Morgan';
 
     const created: Project = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      id: createId('proj'),
       workspace_id: input.workspaceId,
       name: trimmedName,
       client_name: trimmedClient,
       description: input.description.trim(),
       status: input.status,
       progress: normalizedProgress,
+      health: computeProjectHealth({
+        due_date: input.due_date,
+        progress: normalizedProgress,
+        milestones: [],
+        deliverables: [],
+      }),
       start_date: startDate,
       due_date: input.due_date,
       assigned_to: assignedMembers[0]?.user_id ?? null,
       assignee_name: assignedMembers[0]?.full_name ?? null,
       assigned_members: assignedMembers,
+      milestones: [],
+      deliverables: [],
+      member_progress: [],
+      blockers: [],
       files: [],
       links: [],
       activity: [
@@ -924,7 +1265,7 @@ export async function updateProject(input: UpdateProjectInput): Promise<Project>
       );
     }
 
-    const updated: Project = {
+    const nextProjectBase: Project = {
       ...existing,
       ...ownerPayload,
       description: nextDescription,
@@ -935,6 +1276,20 @@ export async function updateProject(input: UpdateProjectInput): Promise<Project>
       assignee_name: nextMembers[0]?.full_name ?? null,
       activity: [...newEntries, ...existing.activity],
       updated_at: nowIso,
+    };
+    // keep progress/health consistent for projects that already have deliverables
+    const recalcedProgress = computeProjectProgress(nextProjectBase.deliverables, nextProjectBase.progress);
+    const recalcedMemberProgress = computeMemberProgress(nextProjectBase.deliverables, nextProjectBase.assigned_members);
+    const updated: Project = {
+      ...nextProjectBase,
+      progress: recalcedProgress,
+      member_progress: recalcedMemberProgress,
+      health: computeProjectHealth({
+        due_date: nextProjectBase.due_date,
+        progress: recalcedProgress,
+        milestones: nextProjectBase.milestones,
+        deliverables: nextProjectBase.deliverables,
+      }),
     };
 
     writePreviewProjects(
@@ -1347,6 +1702,184 @@ export async function removeProjectLink(input: {
   return updated;
 }
 
+
+function ensurePreviewModeForProgress(action: string): void {
+  if (isSupabaseConfigured()) {
+    throw new ProjectError(`${action} is available in local preview mode only in this frontend V1 build.`);
+  }
+}
+
+function getProjectOrThrow(projects: Project[], workspaceId: string, projectId: string): Project {
+  const existing = projects.find((p) => p.id === projectId && p.workspace_id === workspaceId);
+  if (!existing) throw new ProjectError('Project not found in this workspace.');
+  return existing;
+}
+
+function recalcProject(project: Project): Project {
+  const member_progress = computeMemberProgress(project.deliverables, project.assigned_members);
+  const progress = computeProjectProgress(project.deliverables, project.progress);
+  const health = computeProjectHealth({ due_date: project.due_date, progress, milestones: project.milestones, deliverables: project.deliverables });
+  let status = project.status;
+  if (project.deliverables.length > 0) {
+    const allApproved = project.deliverables.every((d) => d.status === 'Approved');
+    if (allApproved) status = 'Completed';
+    else if (status === 'Completed') status = 'In review';
+    else if (status === 'Not started' && project.deliverables.some((d) => d.status !== 'Not started')) status = 'In progress';
+  }
+  return { ...project, member_progress, progress, health, status };
+}
+
+function persistUpdatedProject(projects: Project[], updated: Project): Project {
+  const next = recalcProject({ ...updated, updated_at: new Date().toISOString() });
+  writePreviewProjects(projects.map((p) => (p.id === next.id ? next : p)));
+  return next;
+}
+
+function assertOwner(actorRole: WorkspaceRole, action: string): void {
+  if (actorRole !== 'Owner') throw new ProjectError(`Only Workspace Owners can ${action}.`);
+}
+
+function findAssigneeName(project: Project, userId: string): string {
+  return project.assigned_members.find((m) => m.user_id === userId)?.full_name
+    ?? getPreviewAssigneeCatalog().find((a) => a.id === userId)?.full_name
+    ?? 'Workspace Member';
+}
+
+export async function createProjectMilestone(input: CreateMilestoneInput): Promise<Project> {
+  assertOwner(input.actorRole, 'create milestones');
+  ensurePreviewModeForProgress('Milestone creation');
+  const name = input.name.trim();
+  if (!name) throw new ProjectError('Milestone name is required.');
+  if (!input.target_date) throw new ProjectError('Milestone target date is required.');
+  const projects = readPreviewProjects();
+  const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
+  const nowIso = new Date().toISOString();
+  const milestone: ProjectMilestone = { id: createId('ms'), project_id: existing.id, name, description: input.description.trim(), target_date: input.target_date, status: input.status ?? 'Not started', created_at: nowIso, updated_at: nowIso };
+  const updated: Project = { ...existing, milestones: [...existing.milestones, milestone], activity: [createActivity('milestone_created', `Created milestone "${milestone.name}"`, input.actorName, nowIso), ...existing.activity] };
+  return persistUpdatedProject(projects, updated);
+}
+
+export async function updateProjectMilestone(input: UpdateMilestoneInput): Promise<Project> {
+  assertOwner(input.actorRole, 'update milestones');
+  ensurePreviewModeForProgress('Milestone updates');
+  const projects = readPreviewProjects();
+  const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
+  const target = existing.milestones.find((m) => m.id === input.milestoneId);
+  if (!target) throw new ProjectError('Milestone not found.');
+  const name = input.name !== undefined ? input.name.trim() : target.name;
+  if (!name) throw new ProjectError('Milestone name is required.');
+  const nowIso = new Date().toISOString();
+  const nextMilestone: ProjectMilestone = { ...target, name, description: input.description !== undefined ? input.description.trim() : target.description, target_date: input.target_date ?? target.target_date, status: input.status ?? target.status, updated_at: nowIso };
+  const updated: Project = { ...existing, milestones: existing.milestones.map((m) => (m.id === target.id ? nextMilestone : m)), activity: [createActivity('milestone_updated', `Updated milestone "${nextMilestone.name}"`, input.actorName, nowIso), ...existing.activity] };
+  return persistUpdatedProject(projects, updated);
+}
+
+export async function deleteProjectMilestone(input: DeleteMilestoneInput): Promise<Project> {
+  assertOwner(input.actorRole, 'delete milestones');
+  ensurePreviewModeForProgress('Milestone deletion');
+  const projects = readPreviewProjects();
+  const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
+  const target = existing.milestones.find((m) => m.id === input.milestoneId);
+  if (!target) throw new ProjectError('Milestone not found.');
+  const nowIso = new Date().toISOString();
+  const updated: Project = { ...existing, milestones: existing.milestones.filter((m) => m.id !== target.id), deliverables: existing.deliverables.filter((d) => d.milestone_id !== target.id), activity: [createActivity('milestone_deleted', `Deleted milestone "${target.name}" and its deliverables`, input.actorName, nowIso), ...existing.activity] };
+  return persistUpdatedProject(projects, updated);
+}
+
+export async function createProjectDeliverable(input: CreateDeliverableInput): Promise<Project> {
+  assertOwner(input.actorRole, 'create deliverables');
+  ensurePreviewModeForProgress('Deliverable creation');
+  const title = input.title.trim();
+  if (!title) throw new ProjectError('Deliverable title is required.');
+  const projects = readPreviewProjects();
+  const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
+  const milestone = existing.milestones.find((m) => m.id === input.milestoneId);
+  if (!milestone) throw new ProjectError('Select a valid milestone.');
+  if (!existing.assigned_members.some((m) => m.user_id === input.assignee_user_id)) throw new ProjectError('Deliverable assignee must be assigned to the project.');
+  const nowIso = new Date().toISOString();
+  const deliverable: ProjectDeliverable = { id: createId('del'), project_id: existing.id, milestone_id: milestone.id, title, description: input.description.trim(), assignee_user_id: input.assignee_user_id, assignee_name: findAssigneeName(existing, input.assignee_user_id), due_date: input.due_date || undefined, status: 'Not started', submissions: [], review_history: [], latest_submission: null, latest_review: null, created_at: nowIso, updated_at: nowIso };
+  const updated: Project = { ...existing, deliverables: [...existing.deliverables, deliverable], activity: [createActivity('deliverable_created', `Created deliverable "${deliverable.title}" in ${milestone.name}`, input.actorName, nowIso), createActivity('deliverable_assigned', `Assigned "${deliverable.title}" to ${deliverable.assignee_name}`, input.actorName, nowIso), ...existing.activity] };
+  return persistUpdatedProject(projects, updated);
+}
+
+export async function updateProjectDeliverable(input: UpdateDeliverableInput): Promise<Project> {
+  assertOwner(input.actorRole, 'update deliverables');
+  ensurePreviewModeForProgress('Deliverable updates');
+  const projects = readPreviewProjects();
+  const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
+  const target = existing.deliverables.find((d) => d.id === input.deliverableId);
+  if (!target) throw new ProjectError('Deliverable not found.');
+  const milestoneId = input.milestoneId ?? target.milestone_id;
+  if (!existing.milestones.some((m) => m.id === milestoneId)) throw new ProjectError('Select a valid milestone.');
+  const assigneeUserId = input.assignee_user_id ?? target.assignee_user_id;
+  if (!existing.assigned_members.some((m) => m.user_id === assigneeUserId)) throw new ProjectError('Deliverable assignee must be assigned to the project.');
+  const title = input.title !== undefined ? input.title.trim() : target.title;
+  if (!title) throw new ProjectError('Deliverable title is required.');
+  const nowIso = new Date().toISOString();
+  const next: ProjectDeliverable = { ...target, milestone_id: milestoneId, title, description: input.description !== undefined ? input.description.trim() : target.description, assignee_user_id: assigneeUserId, assignee_name: findAssigneeName(existing, assigneeUserId), due_date: input.due_date !== undefined ? (input.due_date || undefined) : target.due_date, updated_at: nowIso };
+  const changedAssignee = assigneeUserId !== target.assignee_user_id;
+  const updated: Project = { ...existing, deliverables: existing.deliverables.map((d) => (d.id === target.id ? next : d)), activity: [createActivity('deliverable_updated', `Updated deliverable "${next.title}"`, input.actorName, nowIso), ...(changedAssignee ? [createActivity('deliverable_assigned', `Assigned "${next.title}" to ${next.assignee_name}`, input.actorName, nowIso)] : []), ...existing.activity] };
+  return persistUpdatedProject(projects, updated);
+}
+
+export async function updateDeliverableStatus(input: UpdateDeliverableStatusInput): Promise<Project> {
+  ensurePreviewModeForProgress('Deliverable status updates');
+  const projects = readPreviewProjects();
+  const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
+  const target = existing.deliverables.find((d) => d.id === input.deliverableId);
+  if (!target) throw new ProjectError('Deliverable not found.');
+  const isOwner = input.actorRole === 'Owner';
+  const isAssignedMember = input.actorUserId === target.assignee_user_id;
+  if (!isOwner && !isAssignedMember) throw new ProjectError('You can only update your own deliverables.');
+  const allowedForMember: DeliverableStatus[] = ['Not started', 'In progress'];
+  if (!isOwner && !allowedForMember.includes(input.status)) throw new ProjectError('Team Members can set deliverable status to Not started or In progress. Use Submit for review.');
+  if (isOwner && (input.status === 'Approved' || input.status === 'Revision requested')) throw new ProjectError('Use the review action to approve or request revision.');
+  const nowIso = new Date().toISOString();
+  const next: ProjectDeliverable = { ...target, status: input.status, updated_at: nowIso };
+  const updated: Project = { ...existing, deliverables: existing.deliverables.map((d) => (d.id === target.id ? next : d)), activity: [createActivity('deliverable_status_updated', `Updated "${target.title}" status to ${input.status}`, input.actorName, nowIso), ...existing.activity] };
+  return persistUpdatedProject(projects, updated);
+}
+
+export async function submitDeliverable(input: SubmitDeliverableInput): Promise<Project> {
+  ensurePreviewModeForProgress('Deliverable submissions');
+  const projects = readPreviewProjects();
+  const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
+  const target = existing.deliverables.find((d) => d.id === input.deliverableId);
+  if (!target) throw new ProjectError('Deliverable not found.');
+  const isOwner = input.actorRole === 'Owner';
+  const isAssignedMember = input.actorUserId === target.assignee_user_id;
+  if (!isOwner && !isAssignedMember) throw new ProjectError('You can only submit your own deliverables.');
+  const name = input.name.trim();
+  if (!name) throw new ProjectError('Submission name is required.');
+  const url = input.url?.trim();
+  if (input.submissionType === 'link') {
+    if (!url || !isValidHttpUrl(url)) throw new ProjectError('A valid submission link (http/https) is required.');
+  }
+  const nowIso = new Date().toISOString();
+  const submission: DeliverableSubmission = { id: createId('sub'), deliverable_id: target.id, type: input.submissionType, name, url: url || undefined, note: input.note?.trim() || undefined, submitted_by_user_id: input.actorUserId, submitted_by_name: input.actorName, submitted_at: nowIso };
+  const next: ProjectDeliverable = { ...target, status: 'Submitted', submissions: [submission, ...target.submissions], latest_submission: submission, updated_at: nowIso };
+  const updated: Project = { ...existing, deliverables: existing.deliverables.map((d) => (d.id === target.id ? next : d)), activity: [createActivity('deliverable_submitted', `Submitted "${target.title}" (${input.submissionType})`, input.actorName, nowIso), ...existing.activity] };
+  return persistUpdatedProject(projects, updated);
+}
+
+export async function reviewDeliverable(input: ReviewDeliverableInput): Promise<Project> {
+  assertOwner(input.actorRole, 'review deliverables');
+  ensurePreviewModeForProgress('Deliverable reviews');
+  const projects = readPreviewProjects();
+  const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
+  const target = existing.deliverables.find((d) => d.id === input.deliverableId);
+  if (!target) throw new ProjectError('Deliverable not found.');
+  const comment = input.comment.trim();
+  if (input.decision === 'Revision requested' && !comment) throw new ProjectError('A comment is required when requesting revision.');
+  if (input.decision === 'Approved' && target.status !== 'Submitted' && target.status !== 'Approved') throw new ProjectError('Only submitted deliverables can be approved.');
+  const nowIso = new Date().toISOString();
+  const review: DeliverableReviewRecord = { id: createId('rev'), deliverable_id: target.id, decision: input.decision, comment, reviewer_user_id: input.actorUserId, reviewer_name: input.actorName, created_at: nowIso };
+  const next: ProjectDeliverable = { ...target, status: input.decision === 'Approved' ? 'Approved' : 'Revision requested', review_history: [review, ...target.review_history], latest_review: review, updated_at: nowIso };
+  const type: ProjectActivityType = input.decision === 'Approved' ? 'deliverable_approved' : 'deliverable_revision_requested';
+  const message = input.decision === 'Approved' ? `Approved "${target.title}"` : `Requested revision for "${target.title}"`;
+  const updated: Project = { ...existing, deliverables: existing.deliverables.map((d) => (d.id === target.id ? next : d)), activity: [createActivity(type, message, input.actorName, nowIso), ...(comment ? [createActivity('review_comment', `Comment on "${target.title}": ${comment}`, input.actorName, nowIso)] : []), ...existing.activity] };
+  return persistUpdatedProject(projects, updated);
+}
 /**
  * Deletes a workspace project (Workspace Owner only).
  */

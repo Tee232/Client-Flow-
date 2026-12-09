@@ -266,8 +266,7 @@ export function TeamPage() {
         </div>
 
         {isOwner && (
-          <Button type="button" onClick={() => setInviteOpen(true)}>
-            <UserPlus className="h-4 w-4" />
+          <Button type="button" leftIcon={<UserPlus className="h-4 w-4" />} onClick={() => setInviteOpen(true)}>
             Invite member
           </Button>
         )}

@@ -1,9 +1,8 @@
-import { Menu } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Outlet } from 'react-router-dom';
 import { useWorkspace } from '../../hooks/useWorkspace';
-import { BrandLogo } from '../auth/BrandLogo';
 import { Sidebar } from './Sidebar';
+import { TopNav } from './TopNav';
 
 export interface AppShellProps {
   workspaceName?: string;
@@ -13,7 +12,7 @@ export interface AppShellProps {
 }
 
 /**
- * Main workspace application shell with responsive sidebar and content spacing.
+ * Main workspace application shell with persistent top navigation and responsive sidebar.
  */
 export function AppShell({
   workspaceName,
@@ -44,24 +43,10 @@ export function AppShell({
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Tablet / mobile header bar */}
-        <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 lg:hidden">
-          <div className="flex items-center gap-2.5">
-            <BrandLogo variant="symbol" className="h-8 w-8 rounded-[var(--radius-control)]" alt="" />
-            <span className="font-[var(--font-heading)] text-[15px] font-bold text-[var(--color-text-primary)]">
-              ClientFlow
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setMobileOpen(true)}
-            aria-label="Open navigation menu"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-secondary)] cursor-pointer"
-          >
-            <Menu className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
+        <TopNav
+          showMobileMenuButton
+          onOpenMobileNav={() => setMobileOpen(true)}
+        />
 
         {/* Desktop 36px horizontal / 32px vertical, Tablet 24px, Mobile 16px content padding */}
         <main className="w-full flex-1 p-4 md:p-6 lg:px-9 lg:py-8">
