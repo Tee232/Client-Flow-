@@ -101,14 +101,14 @@ export function InvitationsCard({
 
                   return (
                     <TableRow key={inv.id}>
-                      <TableCell className="font-medium text-[var(--text-primary)]">
+                      <TableCell className="font-medium text-[var(--color-text-primary)]">
                         {inv.email}
                       </TableCell>
                       <TableCell>{inv.role}</TableCell>
                       <TableCell>
                         <StatusBadge status={inv.status} />
                       </TableCell>
-                      <TableCell className="text-[var(--text-secondary)]">
+                      <TableCell className="text-[var(--color-text-secondary)]">
                         {new Date(inv.expires_at).toLocaleDateString()}
                       </TableCell>
                       <TableCell className="text-right">
@@ -137,7 +137,7 @@ export function InvitationsCard({
                             )}
                           </div>
                         ) : (
-                          <span className="text-xs text-[var(--text-muted)]">—</span>
+                          <span className="text-xs text-[var(--color-text-muted)]">—</span>
                         )}
                       </TableCell>
                     </TableRow>

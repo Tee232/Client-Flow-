@@ -257,8 +257,8 @@ export function TeamPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">Team</h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">Team</h1>
+          <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
             {isOwner
               ? `Manage workspace members, roles, and invitations for ${workspace?.name ?? 'your workspace'}.`
               : `View your teammates in ${workspace?.name ?? 'this workspace'}.`}
@@ -306,7 +306,7 @@ export function TeamPage() {
                 className="pl-9"
               />
               <Search
-                className="pointer-events-none absolute bottom-3.5 left-3 h-4 w-4 text-[var(--text-muted)]"
+                className="pointer-events-none absolute bottom-3.5 left-3 h-4 w-4 text-[var(--color-text-muted)]"
                 aria-hidden="true"
               />
             </div>
@@ -438,7 +438,7 @@ export function TeamPage() {
           </div>
         }
       >
-        <p className="text-sm text-[var(--text-secondary)]">
+        <p className="text-sm text-[var(--color-text-secondary)]">
           {(statusTarget?.status ?? 'Active') === 'Active'
             ? 'Deactivated members remain listed in the team directory for historical project attribution and can be reactivated at any time.'
             : 'This member will immediately regain active status in the workspace directory.'}
@@ -476,7 +476,7 @@ export function TeamPage() {
           </div>
         }
       >
-        <p className="text-sm text-[var(--text-secondary)]">
+        <p className="text-sm text-[var(--color-text-secondary)]">
           This permanently removes the member from the workspace directory. You can re-invite them
           later if they need access again.
         </p>
@@ -513,7 +513,7 @@ export function TeamPage() {
           </div>
         }
       >
-        <p className="text-sm text-[var(--text-secondary)]">
+        <p className="text-sm text-[var(--color-text-secondary)]">
           Once revoked, the invitation acceptance link can no longer be used. You can send a new
           invitation at any time.
         </p>

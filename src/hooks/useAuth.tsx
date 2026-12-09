@@ -8,11 +8,13 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  changeAccountPassword as changePasswordService,
   getCurrentSession,
   requestPasswordReset as requestResetService,
   signInWithPassword,
   signOut as signOutService,
   subscribeToAuthChanges,
+  updateAccountProfile as updateProfileService,
   updatePassword as updatePasswordService,
   type AuthSessionData,
 } from '../services/authService';
@@ -29,6 +31,13 @@ interface AuthContextValue {
   logout: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  updateProfile: (updates: {
+    full_name: string;
+    phone?: string;
+    department?: string;
+    job_title?: string;
+  }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -99,6 +108,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await updatePasswordService(newPassword);
   }, []);
 
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    await changePasswordService(currentPassword, newPassword);
+  }, []);
+
+  const updateProfile = useCallback(
+    async (updates: {
+      full_name: string;
+      phone?: string;
+      department?: string;
+      job_title?: string;
+    }) => {
+      const nextSession = await updateProfileService(updates);
+      setSession(nextSession);
+    },
+    []
+  );
+
   const status: AuthStatus = loading ? 'loading' : deriveStatus(session);
 
   const value = useMemo<AuthContextValue>(
@@ -111,8 +137,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       requestPasswordReset,
       updatePassword,
+      changePassword,
+      updateProfile,
     }),
-    [status, session, login, logout, requestPasswordReset, updatePassword]
+    [
+      status,
+      session,
+      login,
+      logout,
+      requestPasswordReset,
+      updatePassword,
+      changePassword,
+      updateProfile,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

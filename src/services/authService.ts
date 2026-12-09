@@ -20,6 +20,8 @@ const PREVIEW_STORAGE_KEY = 'clientflow-preview-auth';
 const PREVIEW_RECOVERY_KEY = 'clientflow-preview-recovery';
 const PREVIEW_ACCEPTED_USERS_KEY = 'clientflow-preview-accepted-users';
 const PREVIEW_REMEMBERED_EMAIL_KEY = 'clientflow-remembered-email';
+const PREVIEW_PASSWORDS_KEY = 'clientflow-preview-passwords';
+const PREVIEW_PROFILE_UPDATES_KEY = 'clientflow-preview-profile-updates';
 
 interface PreviewAccountRecord {
   user: Profile;
@@ -105,15 +107,48 @@ const INITIAL_PREVIEW_ACCOUNTS: PreviewAccountRecord[] = [
 
 const previewAccounts = INITIAL_PREVIEW_ACCOUNTS.map((item) => ({ ...item }));
 
+function getPasswordOverrides(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(PREVIEW_PASSWORDS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function getProfileOverrides(): Record<string, Partial<Profile>> {
+  try {
+    const raw = localStorage.getItem(PREVIEW_PROFILE_UPDATES_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, Partial<Profile>>) : {};
+  } catch {
+    return {};
+  }
+}
+
 function getAllPreviewAccounts(): PreviewAccountRecord[] {
+  const pwOverrides = getPasswordOverrides();
+  const profileOverrides = getProfileOverrides();
+  let base = previewAccounts;
   try {
     const raw = localStorage.getItem(PREVIEW_ACCEPTED_USERS_KEY);
-    if (!raw) return previewAccounts;
-    const accepted = JSON.parse(raw) as PreviewAccountRecord[];
-    return [...previewAccounts, ...accepted];
+    if (raw) {
+      const accepted = JSON.parse(raw) as PreviewAccountRecord[];
+      base = [...previewAccounts, ...accepted];
+    }
   } catch {
-    return previewAccounts;
+    base = previewAccounts;
   }
+
+  return base.map((record) => {
+    const emailKey = record.user.email.toLowerCase();
+    const profilePatch = profileOverrides[emailKey];
+    const passwordOverride = pwOverrides[emailKey];
+    return {
+      ...record,
+      password: passwordOverride ?? record.password,
+      user: profilePatch ? { ...record.user, ...profilePatch } : record.user,
+    };
+  });
 }
 
 function getStoredPreviewSession(): AuthSessionData | null {
@@ -361,6 +396,123 @@ export async function updatePassword(newPassword: string): Promise<void> {
 
   if (error) {
     throw new AuthError(error.message || 'Unable to reset password.');
+  }
+}
+
+/**
+ * Updates the active user's profile fields (simulated in localStorage for preview mode).
+ */
+export async function updateAccountProfile(updates: {
+  full_name: string;
+  phone?: string;
+  department?: string;
+  job_title?: string;
+}): Promise<AuthSessionData> {
+  const trimmedName = updates.full_name.trim();
+  if (!trimmedName) {
+    throw new AuthError('Full name is required.');
+  }
+
+  if (!isSupabaseConfigured()) {
+    const current = getStoredPreviewSession();
+    if (!current) {
+      throw new AuthError('No active session found.');
+    }
+
+    const updatedUser: Profile = {
+      ...current.user,
+      full_name: trimmedName,
+      phone: updates.phone?.trim() || undefined,
+      department: updates.department?.trim() || undefined,
+      job_title: updates.job_title?.trim() || undefined,
+    };
+
+    const nextSession: AuthSessionData = {
+      ...current,
+      user: updatedUser,
+    };
+
+    const useLocalStorage = Boolean(localStorage.getItem(PREVIEW_STORAGE_KEY));
+    setStoredPreviewSession(nextSession, useLocalStorage);
+
+    try {
+      const overrides = getProfileOverrides();
+      overrides[updatedUser.email.toLowerCase()] = {
+        full_name: updatedUser.full_name,
+        phone: updatedUser.phone,
+        department: updatedUser.department,
+        job_title: updatedUser.job_title,
+      };
+      localStorage.setItem(PREVIEW_PROFILE_UPDATES_KEY, JSON.stringify(overrides));
+    } catch {
+      // Ignore storage errors
+    }
+
+    return nextSession;
+  }
+
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.auth.updateUser({
+    data: {
+      full_name: trimmedName,
+      phone: updates.phone?.trim(),
+      department: updates.department?.trim(),
+      job_title: updates.job_title?.trim(),
+    },
+  });
+  if (error || !data.user) {
+    throw new AuthError(error?.message || 'Unable to update profile.');
+  }
+  return fetchSupabaseSessionData(data.user.id, data.user.email ?? '');
+}
+
+/**
+ * Changes the active user's password after verifying their current password.
+ */
+export async function changeAccountPassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  if (!currentPassword) {
+    throw new AuthError('Current password is required.');
+  }
+  if (!newPassword || newPassword.length < 8) {
+    throw new AuthError('New password must be at least 8 characters.');
+  }
+  if (currentPassword === newPassword) {
+    throw new AuthError('New password must be different from your current password.');
+  }
+
+  if (!isSupabaseConfigured()) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const currentSession = getStoredPreviewSession();
+    if (!currentSession) {
+      throw new AuthError('No active session found.');
+    }
+
+    const emailKey = currentSession.user.email.toLowerCase();
+    const accounts = getAllPreviewAccounts();
+    const matched = accounts.find((acc) => acc.user.email.toLowerCase() === emailKey);
+    const expectedPassword = matched?.password ?? 'Password123!';
+
+    if (currentPassword !== expectedPassword) {
+      throw new AuthError('Current password is incorrect.');
+    }
+
+    try {
+      const overrides = getPasswordOverrides();
+      overrides[emailKey] = newPassword;
+      localStorage.setItem(PREVIEW_PASSWORDS_KEY, JSON.stringify(overrides));
+    } catch {
+      // Ignore storage errors
+    }
+    return;
+  }
+
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) {
+    throw new AuthError(error.message || 'Unable to change password.');
   }
 }
 

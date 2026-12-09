@@ -22,6 +22,7 @@ export interface CreateInvitationInput {
   actorUserId: string;
   actorRole: WorkspaceRole;
   email: string;
+  jobTitle?: string;
   requestedRole?: WorkspaceRole;
 }
 
@@ -290,6 +291,7 @@ export async function createInvitation(
       workspace_id: input.workspaceId,
       email: normalizedEmail,
       role: 'Member',
+      job_title: input.jobTitle?.trim() || undefined,
       invited_by: input.actorUserId,
       token_hash: tokenHash,
       workspace_name: 'ClientFlow Studio',
@@ -548,6 +550,8 @@ export async function acceptInvitation({
         workspace_id: invite.workspace_id,
         user_id: userId,
         role: 'Member',
+        status: 'Active',
+        job_title: invite.job_title,
         created_at: new Date().toISOString(),
         profile: {
           id: userId,

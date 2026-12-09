@@ -17,6 +17,9 @@ export interface Profile {
   id: string;
   full_name: string;
   email: string;
+  phone?: string;
+  department?: string;
+  job_title?: string;
   created_at: string;
 }
 
@@ -109,6 +112,7 @@ export interface Invitation {
   workspace_id: string;
   email: string;
   role: 'Member';
+  job_title?: string;
   invited_by: string;
   status: InvitationStatus;
   expires_at: string;

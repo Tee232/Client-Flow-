@@ -1,7 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Button, Drawer, Input } from '../ui';
+import { Button, Drawer, Input, Select } from '../ui';
 import { createInvitation, InvitationError } from '../../services/invitationService';
 import type { Invitation, WorkspaceRole } from '../../types';
+import {
+  PREDEFINED_PROFESSIONAL_TITLES,
+  PROFESSIONAL_TITLE_SELECT_OPTIONS,
+} from './professionalTitles';
 import { CheckCircle2, Copy, Mail } from 'lucide-react';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -24,7 +28,10 @@ export function InviteMemberDrawer({
   onInvited,
 }: InviteMemberDrawerProps) {
   const [email, setEmail] = useState('');
+  const [titleOption, setTitleOption] = useState<string>(PREDEFINED_PROFESSIONAL_TITLES[0]);
+  const [customTitle, setCustomTitle] = useState('');
   const [emailError, setEmailError] = useState<string | null>(null);
+  const [titleError, setTitleError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [previewAcceptUrl, setPreviewAcceptUrl] = useState<string | null>(null);
@@ -34,7 +41,10 @@ export function InviteMemberDrawer({
   useEffect(() => {
     if (!open) {
       setEmail('');
+      setTitleOption(PREDEFINED_PROFESSIONAL_TITLES[0]);
+      setCustomTitle('');
       setEmailError(null);
+      setTitleError(null);
       setFormError(null);
       setSubmitting(false);
       setPreviewAcceptUrl(null);
@@ -46,6 +56,7 @@ export function InviteMemberDrawer({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = email.trim();
+    const resolvedTitle = titleOption === 'Other' ? customTitle.trim() : titleOption;
 
     if (!trimmed) {
       setEmailError('Email address is required.');
@@ -55,8 +66,13 @@ export function InviteMemberDrawer({
       setEmailError('Enter a valid work email address.');
       return;
     }
+    if (titleOption === 'Other' && !resolvedTitle) {
+      setTitleError('Enter a custom professional title.');
+      return;
+    }
 
     setEmailError(null);
+    setTitleError(null);
     setFormError(null);
     setSubmitting(true);
 
@@ -64,6 +80,7 @@ export function InviteMemberDrawer({
       const result = await createInvitation({
         workspaceId,
         email: trimmed,
+        jobTitle: resolvedTitle,
         actorRole,
         actorUserId,
       });
@@ -126,22 +143,22 @@ export function InviteMemberDrawer({
             <div className="flex items-start gap-3">
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <div className="space-y-1">
-                <p className="text-sm font-semibold text-[var(--text-primary)]">
+                <p className="text-sm font-semibold text-[var(--color-text-primary)]">
                   Invitation sent to {invitedEmail}
                 </p>
-                <p className="text-xs text-[var(--text-secondary)]">
+                <p className="text-xs text-[var(--color-text-secondary)]">
                   The invitation is valid for 7 days and assigns the Team Member role upon acceptance.
                 </p>
               </div>
             </div>
 
             {previewAcceptUrl && (
-              <div className="space-y-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3">
-                <p className="text-xs font-medium text-[var(--text-secondary)]">
+              <div className="space-y-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
+                <p className="text-xs font-medium text-[var(--color-text-secondary)]">
                   Preview acceptance link
                 </p>
                 <div className="flex items-center gap-2">
-                  <code className="flex-1 truncate rounded bg-[var(--bg-muted)] px-2 py-1 text-xs text-[var(--text-primary)]">
+                  <code className="flex-1 truncate rounded bg-[var(--color-surface-secondary)] px-2 py-1 text-xs text-[var(--color-text-primary)]">
                     {previewAcceptUrl}
                   </code>
                   <Button type="button" variant="secondary" size="sm" onClick={handleCopy}>
@@ -182,12 +199,38 @@ export function InviteMemberDrawer({
               autoFocus
             />
 
-            <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-muted)]/50 p-4 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
-                <Mail className="h-3.5 w-3.5 text-[var(--text-brand)]" />
+            <Select
+              id="invite-professional-title"
+              label="Professional title"
+              value={titleOption}
+              onChange={(e) => {
+                setTitleOption(e.target.value);
+                if (titleError) setTitleError(null);
+              }}
+              options={PROFESSIONAL_TITLE_SELECT_OPTIONS}
+            />
+
+            {titleOption === 'Other' && (
+              <Input
+                id="invite-custom-title"
+                label="Custom professional title"
+                placeholder="e.g. Motion Designer"
+                value={customTitle}
+                onChange={(e) => {
+                  setCustomTitle(e.target.value);
+                  if (titleError) setTitleError(null);
+                }}
+                error={titleError ?? undefined}
+                required
+              />
+            )}
+
+            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-secondary)]/50 p-4 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-secondary)]">
+                <Mail className="h-3.5 w-3.5 text-[var(--color-primary)]" />
                 Assigned role: Team Member
               </div>
-              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
                 Invited members can view assigned projects, collaborate on files and links, and manage
                 their own profile. Owner-level workspace and billing controls remain restricted.
               </p>

@@ -188,30 +188,30 @@ test.describe('Stage 8 Functional, Permission, Responsive & Theme QA', () => {
     await expect(page.getByRole('button', { name: 'Invite member' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Invite member' }).click();
-    await expect(page.getByRole('heading', { name: 'Invite Member' })).toBeVisible();
+    const inviteDialog = page.getByRole('dialog');
+    await expect(inviteDialog.getByRole('heading', { name: 'Invite team member' })).toBeVisible();
 
-    await page.getByLabel(/^Invitee email address/i).fill('revoke.test@agency.com');
-    await page.getByRole('button', { name: 'Send invitation' }).click();
-    await expect(page.getByText('Invitation created', { exact: true })).toBeVisible();
+    await inviteDialog.getByLabel(/Work email address/i).fill('revoke.test@agency.com');
+    await inviteDialog.getByRole('button', { name: 'Send invitation' }).click();
+    await expect(inviteDialog.getByText(/Invitation sent to revoke\.test@agency\.com/i)).toBeVisible();
 
-    await page.getByLabel(/^Invitee email address/i).fill('accept.test@agency.com');
-    await page.getByRole('button', { name: 'Send invitation' }).click();
-    await expect(page.getByText('accept.test@agency.com', { exact: true })).toBeVisible();
+    await inviteDialog.getByRole('button', { name: 'Invite another member' }).click();
+    await inviteDialog.getByLabel(/Work email address/i).fill('accept.test@agency.com');
+    await inviteDialog.getByRole('button', { name: 'Send invitation' }).click();
+    await expect(inviteDialog.getByText(/Invitation sent to accept\.test@agency\.com/i)).toBeVisible();
 
-    const acceptHref = await page
-      .getByRole('link', { name: /Open \/invitations\/accept/i })
-      .getAttribute('href');
+    const acceptHref = (await inviteDialog.locator('code').textContent())?.trim();
     expect(acceptHref).toBeTruthy();
 
-    // Revoke first invitation on /team
-    await page.getByRole('link', { name: /Back to team/i }).click();
-    await expect(
-      page.getByRole('cell', { name: 'revoke.test@agency.com', exact: true })
-    ).toBeVisible();
-    await page
-      .getByRole('button', { name: 'Revoke invitation for revoke.test@agency.com' })
-      .click();
-    await expect(page.getByText('Revoked', { exact: true })).toBeVisible();
+    await inviteDialog.getByRole('button', { name: 'Done' }).click();
+
+    // Revoke first invitation on /team via confirmation drawer
+    const revokeRow = page.getByRole('row', { name: /revoke\.test@agency\.com/i });
+    await expect(revokeRow).toBeVisible();
+    await revokeRow.getByRole('button', { name: 'Revoke' }).click();
+    const revokeDialog = page.getByRole('dialog');
+    await revokeDialog.getByRole('button', { name: 'Revoke invitation' }).click();
+    await expect(revokeRow.getByText('Revoked', { exact: true })).toBeVisible();
 
     // Accept second invitation via /invitations/accept
     await page.goto(acceptHref!);

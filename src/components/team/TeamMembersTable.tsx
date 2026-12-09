@@ -84,7 +84,8 @@ export function TeamMembersTable({
                 <TableRow>
                   <TableHead>Member</TableHead>
                   <TableHead>Email</TableHead>
-                  <TableHead>Role</TableHead>
+                  <TableHead>Access Role</TableHead>
+                  <TableHead>Professional Title</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
@@ -130,34 +131,37 @@ export function TeamMembersTable({
                     <TableRow
                       key={member.id}
                       onClick={() => onViewMember(member)}
-                      className="cursor-pointer transition-colors hover:bg-[var(--bg-muted)]/50"
+                      className="cursor-pointer transition-colors hover:bg-[var(--color-surface-secondary)]/50"
                     >
                       <TableCell>
                         <div className="flex items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-brand-subtle)] text-xs font-semibold text-[var(--text-brand)]">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-subtle)] text-xs font-semibold text-[var(--color-primary)]">
                             {getMemberInitials(fullName)}
                           </div>
                           <div className="min-w-0">
-                            <p className="truncate font-medium text-[var(--text-primary)]">
+                            <p className="truncate font-medium text-[var(--color-text-primary)]">
                               {fullName}
                               {isSelf && (
-                                <span className="ml-2 text-xs font-normal text-[var(--text-muted)]">
+                                <span className="ml-2 text-xs font-normal text-[var(--color-text-muted)]">
                                   (You)
                                 </span>
                               )}
                             </p>
-                            <p className="truncate text-xs text-[var(--text-muted)]">
+                            <p className="truncate text-xs text-[var(--color-text-muted)]">
                               {member.job_title ||
                                 `Joined ${new Date(member.created_at).toLocaleDateString()}`}
                             </p>
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="text-[var(--text-secondary)]">{email}</TableCell>
+                      <TableCell className="text-[var(--color-text-secondary)]">{email}</TableCell>
                       <TableCell>
                         <Badge tone={member.role === 'Owner' ? 'primary' : 'neutral'}>
-                          {member.role}
+                          {member.role === 'Owner' ? 'Workspace Owner' : 'Team Member'}
                         </Badge>
+                      </TableCell>
+                      <TableCell className="text-[var(--color-text-secondary)]">
+                        {member.job_title || '—'}
                       </TableCell>
                       <TableCell>
                         <Badge tone={isActive ? 'success' : 'warning'}>{status}</Badge>
@@ -180,7 +184,7 @@ export function TeamMembersTable({
                           {isOwner && (
                             <DropdownMenu
                               trigger={
-                                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-[var(--text-secondary)] hover:border-[var(--border-default)] hover:bg-[var(--bg-muted)]">
+                                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-[var(--color-text-secondary)] hover:border-[var(--color-border)] hover:bg-[var(--color-surface-secondary)]">
                                   <MoreHorizontal className="h-4 w-4" />
                                 </span>
                               }

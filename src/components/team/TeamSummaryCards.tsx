@@ -20,7 +20,7 @@ export function TeamSummaryCards({ members, invitations, isOwner }: TeamSummaryC
       value: totalMembers,
       helper: `${activeCount} active in workspace`,
       icon: Users,
-      accentClass: 'bg-[var(--bg-brand-subtle)] text-[var(--text-brand)]',
+      accentClass: 'bg-[var(--color-primary-subtle)] text-[var(--color-primary)]',
     },
     {
       label: 'Workspace owners',
@@ -50,16 +50,16 @@ export function TeamSummaryCards({ members, invitations, isOwner }: TeamSummaryC
       {cards.map((card) => {
         const Icon = card.icon;
         return (
-          <Card key={card.label} className="border-[var(--border-default)]">
+          <Card key={card.label} className="border-[var(--color-border)]">
             <CardContent className="flex items-start justify-between gap-3 p-5">
               <div className="min-w-0 space-y-1">
-                <p className="text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">
+                <p className="text-xs font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
                   {card.label}
                 </p>
-                <p className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+                <p className="text-2xl font-semibold tracking-tight text-[var(--color-text-primary)]">
                   {card.value}
                 </p>
-                <p className="text-xs text-[var(--text-secondary)]">{card.helper}</p>
+                <p className="text-xs text-[var(--color-text-secondary)]">{card.helper}</p>
               </div>
               <div
                 className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${card.accentClass}`}

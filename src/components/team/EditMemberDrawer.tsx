@@ -2,6 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Button, Drawer, Input, Select } from '../ui';
 import { TeamError, updateWorkspaceMember } from '../../services/teamService';
 import type { WorkspaceMember, WorkspaceRole } from '../../types';
+import {
+  PREDEFINED_PROFESSIONAL_TITLES,
+  PROFESSIONAL_TITLE_SELECT_OPTIONS,
+  resolveTitleSelection,
+} from './professionalTitles';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -28,16 +33,19 @@ export function EditMemberDrawer({
 }: EditMemberDrawerProps) {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [jobTitle, setJobTitle] = useState('');
+  const [titleOption, setTitleOption] = useState<string>(PREDEFINED_PROFESSIONAL_TITLES[0]);
+  const [customTitle, setCustomTitle] = useState('');
   const [role, setRole] = useState<WorkspaceRole>('Member');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (member && open) {
+      const resolved = resolveTitleSelection(member.job_title);
       setFullName(member.profile?.full_name ?? '');
       setEmail(member.profile?.email ?? '');
-      setJobTitle(member.job_title ?? '');
+      setTitleOption(resolved.selectedOption);
+      setCustomTitle(resolved.customTitle);
       setRole(member.role);
       setError(null);
       setSubmitting(false);
@@ -50,6 +58,7 @@ export function EditMemberDrawer({
     e.preventDefault();
     const trimmedName = fullName.trim();
     const trimmedEmail = email.trim();
+    const resolvedTitle = titleOption === 'Other' ? customTitle.trim() : titleOption;
 
     if (!trimmedName) {
       setError('Full name is required.');
@@ -57,6 +66,10 @@ export function EditMemberDrawer({
     }
     if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
       setError('Enter a valid email address.');
+      return;
+    }
+    if (titleOption === 'Other' && !resolvedTitle) {
+      setError('Enter a custom professional title.');
       return;
     }
 
@@ -71,7 +84,7 @@ export function EditMemberDrawer({
         actorRole,
         fullName: trimmedName,
         email: trimmedEmail,
-        jobTitle: jobTitle.trim(),
+        jobTitle: resolvedTitle,
         role,
       });
       onUpdated(updated);
@@ -128,13 +141,24 @@ export function EditMemberDrawer({
           required
         />
 
-        <Input
+        <Select
           id="edit-member-title"
-          label="Job title"
-          placeholder="e.g. Senior Brand Designer"
-          value={jobTitle}
-          onChange={(e) => setJobTitle(e.target.value)}
+          label="Professional title"
+          value={titleOption}
+          onChange={(e) => setTitleOption(e.target.value)}
+          options={PROFESSIONAL_TITLE_SELECT_OPTIONS}
         />
+
+        {titleOption === 'Other' && (
+          <Input
+            id="edit-member-custom-title"
+            label="Custom professional title"
+            placeholder="e.g. Motion Designer"
+            value={customTitle}
+            onChange={(e) => setCustomTitle(e.target.value)}
+            required
+          />
+        )}
 
         <Select
           id="edit-member-role"
@@ -148,7 +172,7 @@ export function EditMemberDrawer({
           ]}
         />
         {isSelf && (
-          <p className="text-xs text-[var(--text-muted)]">
+          <p className="text-xs text-[var(--color-text-muted)]">
             Your own Workspace Owner role cannot be downgraded here.
           </p>
         )}

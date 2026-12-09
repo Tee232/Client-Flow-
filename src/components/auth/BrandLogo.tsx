@@ -17,12 +17,21 @@ export interface BrandLogoProps {
 export function BrandLogo({ variant = 'full', className, alt = 'ClientFlow' }: BrandLogoProps) {
   const { resolvedTheme } = useTheme();
 
+  const logoFilterClass =
+    resolvedTheme === 'dark'
+      ? '[filter:hue-rotate(155deg)_saturate(1.05)_brightness(1.08)]'
+      : '[filter:hue-rotate(155deg)_saturate(1.15)]';
+
   if (variant === 'symbol') {
     return (
       <img
         src={logoSymbol}
         alt={alt}
-        className={cn('h-9 w-9 shrink-0 rounded-[8px] object-contain select-none', className)}
+        className={cn(
+          'h-9 w-9 shrink-0 rounded-[8px] object-contain select-none',
+          logoFilterClass,
+          className
+        )}
       />
     );
   }
@@ -31,7 +40,7 @@ export function BrandLogo({ variant = 'full', className, alt = 'ClientFlow' }: B
     <img
       src={resolvedTheme === 'dark' ? logoFullDark : logoFullLight}
       alt={alt}
-      className={cn('h-9 w-auto shrink-0 object-contain select-none', className)}
+      className={cn('h-9 w-auto shrink-0 object-contain select-none', logoFilterClass, className)}
     />
   );
 }

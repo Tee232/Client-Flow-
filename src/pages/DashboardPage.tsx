@@ -206,24 +206,26 @@ export function DashboardPage() {
         <>
           <DashboardSummaryCards summary={summary} />
 
-          <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
-            <RecentProjectsCard
-              projects={summary.recentProjects}
-              canCreateProjects={canCreateProjects}
-              onCreateProject={canCreateProjects ? () => setCreateOpen(true) : undefined}
-            />
+          <RecentProjectsCard
+            projects={summary.recentProjects}
+            canCreateProjects={canCreateProjects}
+            onCreateProject={canCreateProjects ? () => setCreateOpen(true) : undefined}
+          />
 
-            <div className="space-y-6">
-              <UpcomingDeadlinesCard deadlines={summary.upcomingDeadlines} />
+          <div
+            className={
+              isOwner ? 'grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-stretch' : 'w-full'
+            }
+          >
+            <UpcomingDeadlinesCard deadlines={summary.upcomingDeadlines.slice(0, 3)} />
 
-              {isOwner && (
-                <TeamOversightCard
-                  members={members}
-                  invitations={invitations}
-                  projects={projects}
-                />
-              )}
-            </div>
+            {isOwner && (
+              <TeamOversightCard
+                members={members}
+                invitations={invitations}
+                projects={projects}
+              />
+            )}
           </div>
         </>
       )}

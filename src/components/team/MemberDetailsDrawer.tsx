@@ -86,13 +86,13 @@ export function MemberDetailsDrawer({
       }
     >
       <div className="space-y-6">
-        <div className="flex items-center gap-4 rounded-xl border border-[var(--border-default)] bg-[var(--bg-muted)]/40 p-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--bg-brand-subtle)] text-base font-semibold text-[var(--text-brand)]">
+        <div className="flex items-center gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-secondary)]/40 p-4">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-subtle)] text-base font-semibold text-[var(--color-primary)]">
             {getInitials(fullName)}
           </div>
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="truncate text-base font-semibold text-[var(--text-primary)]">
+              <h3 className="truncate text-base font-semibold text-[var(--color-text-primary)]">
                 {fullName}
               </h3>
               {isSelf && (
@@ -101,7 +101,7 @@ export function MemberDetailsDrawer({
                 </Badge>
               )}
             </div>
-            <p className="truncate text-sm text-[var(--text-secondary)]">
+            <p className="truncate text-sm text-[var(--color-text-secondary)]">
               {member.job_title || (member.role === 'Owner' ? 'Workspace Owner' : 'Team Member')}
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -111,49 +111,58 @@ export function MemberDetailsDrawer({
           </div>
         </div>
 
-        <dl className="divide-y divide-[var(--border-default)] rounded-xl border border-[var(--border-default)]">
+        <dl className="divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)]">
           <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-            <dt className="flex items-center gap-2 text-[var(--text-secondary)]">
-              <Mail className="h-4 w-4 text-[var(--text-muted)]" />
+            <dt className="flex items-center gap-2 text-[var(--color-text-secondary)]">
+              <Mail className="h-4 w-4 text-[var(--color-text-muted)]" />
               Email
             </dt>
-            <dd className="truncate font-medium text-[var(--text-primary)]">{email}</dd>
+            <dd className="truncate font-medium text-[var(--color-text-primary)]">{email}</dd>
           </div>
 
           <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-            <dt className="flex items-center gap-2 text-[var(--text-secondary)]">
-              <Shield className="h-4 w-4 text-[var(--text-muted)]" />
-              Workspace role
+            <dt className="flex items-center gap-2 text-[var(--color-text-secondary)]">
+              <Shield className="h-4 w-4 text-[var(--color-text-muted)]" />
+              Access role
             </dt>
-            <dd className="font-medium text-[var(--text-primary)]">{member.role}</dd>
+            <dd className="font-medium text-[var(--color-text-primary)]">
+              {member.role === 'Owner' ? 'Workspace Owner' : 'Team Member'}
+            </dd>
           </div>
 
           <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-            <dt className="flex items-center gap-2 text-[var(--text-secondary)]">
+            <dt className="text-[var(--color-text-secondary)]">Professional title</dt>
+            <dd className="font-medium text-[var(--color-text-primary)]">
+              {member.job_title || '—'}
+            </dd>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+            <dt className="flex items-center gap-2 text-[var(--color-text-secondary)]">
               {isActive ? (
-                <UserCheck className="h-4 w-4 text-[var(--text-muted)]" />
+                <UserCheck className="h-4 w-4 text-[var(--color-text-muted)]" />
               ) : (
-                <UserX className="h-4 w-4 text-[var(--text-muted)]" />
+                <UserX className="h-4 w-4 text-[var(--color-text-muted)]" />
               )}
               Account status
             </dt>
-            <dd className="font-medium text-[var(--text-primary)]">{status}</dd>
+            <dd className="font-medium text-[var(--color-text-primary)]">{status}</dd>
           </div>
 
           <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-            <dt className="flex items-center gap-2 text-[var(--text-secondary)]">
-              <Calendar className="h-4 w-4 text-[var(--text-muted)]" />
+            <dt className="flex items-center gap-2 text-[var(--color-text-secondary)]">
+              <Calendar className="h-4 w-4 text-[var(--color-text-muted)]" />
               Joined workspace
             </dt>
-            <dd className="font-medium text-[var(--text-primary)]">
+            <dd className="font-medium text-[var(--color-text-primary)]">
               {new Date(member.created_at).toLocaleDateString()}
             </dd>
           </div>
 
           {member.invited_by && (
             <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-              <dt className="text-[var(--text-secondary)]">Added by</dt>
-              <dd className="font-medium text-[var(--text-primary)]">{member.invited_by}</dd>
+              <dt className="text-[var(--color-text-secondary)]">Added by</dt>
+              <dd className="font-medium text-[var(--color-text-primary)]">{member.invited_by}</dd>
             </div>
           )}
         </dl>

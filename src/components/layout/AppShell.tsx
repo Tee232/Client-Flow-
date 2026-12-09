@@ -63,8 +63,8 @@ export function AppShell({
           </button>
         </div>
 
-        {/* Desktop 32px / Tablet 24px / Mobile 16px content padding */}
-        <main className="mx-auto w-full max-w-[1360px] flex-1 p-4 md:p-6 lg:p-8">
+        {/* Desktop 36px horizontal / 32px vertical, Tablet 24px, Mobile 16px content padding */}
+        <main className="w-full flex-1 p-4 md:p-6 lg:px-9 lg:py-8">
           {children ?? <Outlet />}
         </main>
       </div>
