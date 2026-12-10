@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
   // POST: complete invitation acceptance
   let { data: profile } = await adminClient
     .from('profiles')
-    .select('id')
+    .select('id, role')
     .ilike('email', invite.email)
     .maybeSingle();
 
@@ -137,17 +137,11 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Unable to create invited user account' }, 500);
     }
 
-    const { error: profileInsertError } = await adminClient.from('profiles').insert({
-      id: authCreated.user.id,
-      full_name: fullName,
-      email: invite.email,
-    });
+    profile = { id: authCreated.user.id, role: 'member' };
+  }
 
-    if (profileInsertError) {
-      return jsonResponse({ error: 'Unable to create user profile' }, 500);
-    }
-
-    profile = { id: authCreated.user.id };
+  if (profile.role !== 'member') {
+    return jsonResponse({ error: 'This invitation is for Team Member accounts only' }, 403);
   }
 
   const { error: memberError } = await adminClient.from('workspace_members').upsert(

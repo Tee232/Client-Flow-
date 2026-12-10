@@ -1,12 +1,13 @@
 import { AlertCircle, FolderKanban, Plus, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   DashboardSummaryCards,
   RecentProjectsCard,
   TeamOversightCard,
   UpcomingDeadlinesCard,
 } from '../components/dashboard';
+import { TeamMemberDashboard } from '../components/dashboard/TeamMemberDashboard';
 import { CreateProjectModal } from '../components/projects';
 import { Button, Card } from '../components/ui';
 import { usePermissions } from '../hooks/usePermissions';
@@ -75,8 +76,12 @@ function DashboardSkeleton() {
  */
 export function DashboardPage() {
   const { workspace, user, role, isLoading: workspaceLoading } = useWorkspace();
-  const { canCreateProjects, isOwner } = usePermissions();
+  const { canCreateProjects, isOwner, isMember } = usePermissions();
+  const location = useLocation();
   const navigate = useNavigate();
+  const accessDenied = (
+    location.state as { accessDenied?: boolean } | null
+  )?.accessDenied;
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
@@ -145,50 +150,61 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-[var(--color-border)] pb-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p className="font-[var(--font-heading)] text-[16px] font-medium tracking-tight text-[var(--color-text-secondary)] sm:text-[18px]">
-                Dashboard
+      {accessDenied && (
+        <div
+          role="alert"
+          className="rounded-[var(--radius-control)] border border-[var(--color-error)]/30 bg-[var(--color-error-bg)] px-4 py-3 text-[13px] text-[var(--color-error-text)]"
+        >
+          You do not have access to that page.
+        </div>
+      )}
+
+      {!isMember && (
+        <div className="border-b border-[var(--color-border)] pb-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p className="font-[var(--font-heading)] text-[16px] font-medium tracking-tight text-[var(--color-text-secondary)] sm:text-[18px]">
+                  Dashboard
+                </p>
+                {workspace?.name && (
+                  <>
+                    <span className="hidden h-1 w-1 rounded-full bg-[var(--color-border-strong)] sm:inline-block" aria-hidden="true" />
+                    <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
+                      {workspace.name}
+                    </p>
+                  </>
+                )}
+              </div>
+
+              <h1 className="mt-2 font-[var(--font-heading)] text-[1.5rem] font-bold tracking-tight text-[var(--color-text-primary)]">
+                Welcome back, {firstName} <span aria-hidden="true">👋</span>
+              </h1>
+              <p className="mt-2 max-w-3xl text-[14px] leading-6 text-[var(--color-text-secondary)] sm:text-[15px]">
+                {supportingText}
               </p>
-              {workspace?.name && (
-                <>
-                  <span className="hidden h-1 w-1 rounded-full bg-[var(--color-border-strong)] sm:inline-block" aria-hidden="true" />
-                  <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--color-text-muted)]">
-                    {workspace.name}
-                  </p>
-                </>
-              )}
             </div>
 
-            <h1 className="mt-2 font-[var(--font-heading)] text-[1.5rem] font-bold tracking-tight text-[var(--color-text-primary)]">
-              Welcome back, {firstName} <span aria-hidden="true">👋</span>
-            </h1>
-            <p className="mt-2 max-w-3xl text-[14px] leading-6 text-[var(--color-text-secondary)] sm:text-[15px]">
-              {supportingText}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 lg:pt-1">
-            <Button
-              variant="outline"
-              leftIcon={<FolderKanban className="h-4 w-4" />}
-              onClick={() => navigate('/projects')}
-            >
-              View projects
-            </Button>
-            {canCreateProjects && (
+            <div className="flex flex-wrap items-center gap-2.5 lg:pt-1">
               <Button
-                leftIcon={<Plus className="h-4 w-4" />}
-                onClick={() => setCreateOpen(true)}
+                variant="outline"
+                leftIcon={<FolderKanban className="h-4 w-4" />}
+                onClick={() => navigate('/projects')}
               >
-                Create project
+                View projects
               </Button>
-            )}
+              {canCreateProjects && (
+                <Button
+                  leftIcon={<Plus className="h-4 w-4" />}
+                  onClick={() => setCreateOpen(true)}
+                >
+                  Create project
+                </Button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {loading || workspaceLoading ? (
         <DashboardSkeleton />
@@ -214,29 +230,35 @@ export function DashboardPage() {
         </div>
       ) : (
         <>
-          <DashboardSummaryCards summary={summary} />
+          {isMember ? (
+            <TeamMemberDashboard
+              projects={projects}
+              memberUserId={user?.id ?? ''}
+              memberName={user?.full_name ?? 'Team Member'}
+              workspaceName={workspace?.name ?? 'ClientFlow Studio'}
+            />
+          ) : (
+            <>
+              <DashboardSummaryCards summary={summary} />
 
-          <RecentProjectsCard
-            projects={summary.recentProjects}
-            canCreateProjects={canCreateProjects}
-            onCreateProject={canCreateProjects ? () => setCreateOpen(true) : undefined}
-          />
-
-          <div
-            className={
-              isOwner ? 'grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-stretch' : 'w-full'
-            }
-          >
-            <UpcomingDeadlinesCard deadlines={summary.upcomingDeadlines.slice(0, 3)} />
-
-            {isOwner && (
-              <TeamOversightCard
-                members={members}
-                invitations={invitations}
-                projects={projects}
+              <RecentProjectsCard
+                projects={summary.recentProjects}
+                canCreateProjects={canCreateProjects}
+                onCreateProject={canCreateProjects ? () => setCreateOpen(true) : undefined}
               />
-            )}
-          </div>
+
+              {isOwner && (
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-stretch">
+                  <UpcomingDeadlinesCard deadlines={summary.upcomingDeadlines.slice(0, 3)} />
+                  <TeamOversightCard
+                    members={members}
+                    invitations={invitations}
+                    projects={projects}
+                  />
+                </div>
+              )}
+            </>
+          )}
         </>
       )}
 

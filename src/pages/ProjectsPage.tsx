@@ -72,7 +72,7 @@ const VISIBILITY_FILTER_OPTIONS = [
  */
 export function ProjectsPage() {
   const { workspace, user, role, isLoading: workspaceLoading } = useWorkspace();
-  const { canCreateProjects, isOwner } = usePermissions();
+  const { canCreateProjects, isOwner, isMember } = usePermissions();
   const { pushToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -164,12 +164,22 @@ export function ProjectsPage() {
     [assignees]
   );
 
+  const assignedProjects = useMemo(
+    () => isMember
+      ? projects.filter((project) =>
+          project.assigned_members.some((member) => member.user_id === user?.id) ||
+          project.assigned_to === user?.id
+        )
+      : projects,
+    [projects, isMember, user?.id]
+  );
+
   const filteredProjects = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    return projects.filter((project) => {
+    return assignedProjects.filter((project) => {
       const isActive = project.is_active !== false;
       if (visibilityFilter === 'active' && !isActive) return false;
       if (visibilityFilter === 'deactivated' && isActive) return false;
@@ -207,7 +217,7 @@ export function ProjectsPage() {
 
       return matchesQuery;
     });
-  }, [projects, searchQuery, statusFilter, memberFilter, dueDateFilter, visibilityFilter]);
+  }, [assignedProjects, searchQuery, statusFilter, memberFilter, dueDateFilter, visibilityFilter]);
 
   const hasFilters =
     Boolean(searchQuery.trim()) ||
@@ -307,8 +317,10 @@ export function ProjectsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Projects"
-        description="Track client projects, progress, deadlines, and assigned team members."
+        title={isMember ? 'My Projects' : 'Projects'}
+        description={isMember
+          ? 'Review the projects you are assigned to and follow shared progress.'
+          : 'Track client projects, progress, deadlines, and assigned team members.'}
         actions={
           canCreateProjects ? (
             <Button
@@ -362,7 +374,7 @@ export function ProjectsPage() {
           </div>
         </div>
 
-        <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${isOwner ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
+        <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${isOwner ? 'xl:grid-cols-5' : isMember ? 'xl:grid-cols-3' : 'xl:grid-cols-4'}`}>
           <div className="min-w-0">
             <Input
               label="Search projects"
@@ -379,14 +391,16 @@ export function ProjectsPage() {
               options={STATUS_FILTER_OPTIONS}
             />
           </div>
-          <div className="min-w-0">
-            <Select
-              label="Filter by member"
-              value={memberFilter}
-              onChange={(e) => setMemberFilter(e.target.value)}
-              options={memberFilterOptions}
-            />
-          </div>
+          {!isMember && (
+            <div className="min-w-0">
+              <Select
+                label="Filter by member"
+                value={memberFilter}
+                onChange={(e) => setMemberFilter(e.target.value)}
+                options={memberFilterOptions}
+              />
+            </div>
+          )}
           <div className="min-w-0">
             <Select
               label="Filter by date"
@@ -435,7 +449,9 @@ export function ProjectsPage() {
           <EmptyState
             icon={<Search className="h-5 w-5" />}
             title="No matching projects"
-            description="Adjust your search query or filters to view workspace projects."
+            description={isMember
+              ? 'Adjust your search or filters to view projects assigned to you.'
+              : 'Adjust your search query or filters to view workspace projects.'}
             action={
               <Button variant="outline" onClick={clearAllFilters}>
                 Clear filters
@@ -445,9 +461,11 @@ export function ProjectsPage() {
         ) : (
           <EmptyState
             icon={<FolderKanban className="h-5 w-5" />}
-            title="No workspace projects yet"
+            title={isMember ? 'No projects assigned yet' : 'No workspace projects yet'}
             description={
-              canCreateProjects
+              isMember
+                ? 'Projects assigned to you by your Workspace Owner will appear here.'
+                : canCreateProjects
                 ? 'Create your first client project to start tracking deliverables and deadlines.'
                 : 'Projects created by your Workspace Owner will appear here.'
             }

@@ -12,7 +12,6 @@ import {
   FileText,
   FolderOpen,
   Link2,
-  MessageSquareText,
   MoreHorizontal,
   Plus,
   RotateCcw,
@@ -56,6 +55,7 @@ import {
   ProjectError,
   addProjectFile,
   addProjectLink,
+  createProjectBlocker,
   createProjectDeliverable,
   createProjectMilestone,
   deactivateProject,
@@ -67,7 +67,10 @@ import {
   removeProjectFile,
   removeProjectLink,
   removeProjectMember,
+  resolveProjectBlocker,
   reviewDeliverable,
+  submitDeliverable,
+  updateDeliverableStatus,
   updateProject,
   updateProjectFile,
   updateProjectLink,
@@ -198,6 +201,18 @@ export function ProjectDetailsPage() {
   const [reviewComment, setReviewComment] = useState('');
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewSubmitting, setReviewSubmitting] = useState<'approve' | 'revision' | null>(null);
+  const [submissionDrawerOpen, setSubmissionDrawerOpen] = useState(false);
+  const [submittingDeliverable, setSubmittingDeliverable] = useState<ProjectDeliverable | null>(null);
+  const [submissionType, setSubmissionType] = useState<'file' | 'link'>('file');
+  const [submissionName, setSubmissionName] = useState('');
+  const [submissionUrl, setSubmissionUrl] = useState('');
+  const [submissionNote, setSubmissionNote] = useState('');
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const [blockerDrawerOpen, setBlockerDrawerOpen] = useState(false);
+  const [blockerTitle, setBlockerTitle] = useState('');
+  const [blockerDescription, setBlockerDescription] = useState('');
+  const [blockerDeliverableId, setBlockerDeliverableId] = useState('');
+  const [blockerError, setBlockerError] = useState<string | null>(null);
 
   const hydrateForm = (record: Project) => {
     setName(record.name);
@@ -223,6 +238,16 @@ export function ProjectDetailsPage() {
         getProjectById(workspace.id, projectId),
         listWorkspaceAssignees(workspace.id),
       ]);
+      if (
+        record &&
+        role === 'Member' &&
+        record.assigned_to !== user?.id &&
+        !record.assigned_members.some((member) => member.user_id === user?.id)
+      ) {
+        setProject(null);
+        setError('You are not assigned to this project.');
+        return;
+      }
       setProject(record);
       setAssignees(memberRows);
       if (record) {
@@ -235,23 +260,21 @@ export function ProjectDetailsPage() {
     } finally {
       setLoading(false);
     }
-  }, [workspace?.id, projectId, workspaceLoading]);
+  }, [workspace?.id, projectId, workspaceLoading, role, user?.id]);
 
   useEffect(() => {
     void loadDetails();
   }, [loadDetails]);
 
-  const isAssignedMember = Boolean(
-    project &&
-      user &&
-      (project.assigned_to === user.id ||
-        project.assigned_members.some((m) => m.user_id === user.id))
-  );
-  const canEditPermittedFields = isOwner || isAssignedMember;
+  useEffect(() => {
+    if (!isOwner && activeTab === 'activity') setActiveTab('overview');
+  }, [isOwner, activeTab]);
+
+  const canEditPermittedFields = isOwner;
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!workspace?.id || !project || !user?.id || !role) return;
+    if (!isOwner || !workspace?.id || !project || !user?.id || !role) return;
 
     setSaveError(null);
     const parsedProgress = Number(progress);
@@ -567,10 +590,146 @@ export function ProjectDetailsPage() {
   };
 
   const openReviewDrawer = (deliverable: ProjectDeliverable) => {
+    if (!isOwner) return;
     setReviewingDeliverable(deliverable);
     setReviewComment(deliverable.latest_review?.comment ?? '');
     setReviewError(null);
     setReviewDrawerOpen(true);
+  };
+
+  const openSubmissionDrawer = (deliverable: ProjectDeliverable) => {
+    setSubmittingDeliverable(deliverable);
+    setSubmissionType(deliverable.latest_submission?.type ?? 'file');
+    setSubmissionName('');
+    setSubmissionUrl('');
+    setSubmissionNote('');
+    setSubmissionError(null);
+    setSubmissionDrawerOpen(true);
+  };
+
+  const handleDeliverableStatusChange = async (
+    deliverable: ProjectDeliverable,
+    nextStatus: 'Not started' | 'In progress'
+  ) => {
+    if (!workspace?.id || !project || !user?.id || !role) return;
+    setMutatingState(true);
+    try {
+      const updated = await updateDeliverableStatus({
+        workspaceId: workspace.id,
+        projectId: project.id,
+        deliverableId: deliverable.id,
+        actorUserId: user.id,
+        actorRole: role,
+        actorName: user.full_name,
+        status: nextStatus,
+      });
+      setProject(updated);
+    } catch (err) {
+      pushToast({
+        title: 'Unable to update deliverable',
+        description: err instanceof ProjectError ? err.message : 'Please try again.',
+        variant: 'error',
+      });
+    } finally {
+      setMutatingState(false);
+    }
+  };
+
+  const handleSubmitDeliverable = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!workspace?.id || !project || !submittingDeliverable || !user?.id || !role) return;
+    const name = submissionName.trim();
+    if (!name) {
+      setSubmissionError(submissionType === 'file' ? 'File name or reference is required.' : 'Link title is required.');
+      return;
+    }
+    if (submissionType === 'link' && !submissionUrl.trim()) {
+      setSubmissionError('A link URL is required.');
+      return;
+    }
+
+    setSubmissionError(null);
+    setMutatingState(true);
+    try {
+      const updated = await submitDeliverable({
+        workspaceId: workspace.id,
+        projectId: project.id,
+        deliverableId: submittingDeliverable.id,
+        actorUserId: user.id,
+        actorRole: role,
+        actorName: user.full_name,
+        submissionType,
+        name,
+        url: submissionUrl.trim() || undefined,
+        note: submissionNote.trim() || undefined,
+      });
+      setProject(updated);
+      setSubmissionDrawerOpen(false);
+      setSubmittingDeliverable(null);
+      pushToast({
+        title: 'Work submitted',
+        description: `${name} was submitted for owner review.`,
+        variant: 'success',
+      });
+    } catch (err) {
+      setSubmissionError(err instanceof ProjectError ? err.message : 'Unable to submit work.');
+    } finally {
+      setMutatingState(false);
+    }
+  };
+
+  const handleReportBlocker = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!workspace?.id || !project || !user?.id || !role) return;
+    setBlockerError(null);
+    setMutatingState(true);
+    try {
+      const updated = await createProjectBlocker({
+        workspaceId: workspace.id,
+        projectId: project.id,
+        actorUserId: user.id,
+        actorRole: role,
+        actorName: user.full_name,
+        title: blockerTitle,
+        description: blockerDescription,
+        deliverableId: blockerDeliverableId || undefined,
+      });
+      setProject(updated);
+      setBlockerDrawerOpen(false);
+      setBlockerTitle('');
+      setBlockerDescription('');
+      setBlockerDeliverableId('');
+      pushToast({ title: 'Blocker reported', description: 'The project team can now see this blocker.', variant: 'success' });
+    } catch (err) {
+      setBlockerError(err instanceof ProjectError ? err.message : 'Unable to report blocker.');
+    } finally {
+      setMutatingState(false);
+    }
+  };
+
+  const handleResolveBlocker = async (blockerId: string) => {
+    if (!workspace?.id || !project || !user?.id || !role) return;
+    setMutatingState(true);
+    try {
+      const updated = await resolveProjectBlocker({
+        workspaceId: workspace.id,
+        projectId: project.id,
+        blockerId,
+        actorUserId: user.id,
+        actorRole: role,
+        actorName: user.full_name,
+      });
+      setProject(updated);
+      pushToast({ title: 'Blocker resolved', description: 'The blocker has been marked as resolved.', variant: 'success' });
+    } catch (err) {
+      pushToast({
+        title: 'Unable to resolve blocker',
+        description: err instanceof ProjectError ? err.message : 'Please try again.',
+        variant: 'error',
+      });
+    } finally {
+      setMutatingState(false);
+    }
   };
 
   const handleTeamSave = async (e: FormEvent) => {
@@ -644,7 +803,7 @@ export function ProjectDetailsPage() {
           className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Back to projects</span>
+          <span>{role === 'Member' ? 'Back to my projects' : 'Back to projects'}</span>
         </Link>
         <div
           role="alert"
@@ -665,14 +824,14 @@ export function ProjectDetailsPage() {
           className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Back to projects</span>
+          <span>{role === 'Member' ? 'Back to my projects' : 'Back to projects'}</span>
         </Link>
         <EmptyState
           title="Project not found"
           description="This project does not exist or belongs to another workspace."
           action={
             <Button variant="outline" onClick={() => navigate('/projects')}>
-              Return to projects
+              {role === 'Member' ? 'Return to my projects' : 'Return to projects'}
             </Button>
           }
         />
@@ -692,7 +851,7 @@ export function ProjectDetailsPage() {
       count: project.files.length + project.links.length,
     },
     { id: 'team', label: 'Team', count: project.assigned_members.length },
-    { id: 'activity', label: 'Activity', count: project.activity.length },
+    ...(isOwner ? [{ id: 'activity' as const, label: 'Activity', count: project.activity.length }] : []),
   ];
 
   return (
@@ -703,7 +862,7 @@ export function ProjectDetailsPage() {
           className="mb-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Back to projects</span>
+          <span>{role === 'Member' ? 'Back to my projects' : 'Back to projects'}</span>
         </Link>
 
         <PageHeader
@@ -792,7 +951,7 @@ export function ProjectDetailsPage() {
           role="status"
           className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface-secondary)] p-3.5 text-[13px] text-[var(--color-text-secondary)]"
         >
-          Read-only view: only an assigned team member or a Workspace Owner can update this project.
+          Read-only view: Workspace Owners manage project details. You can update your deliverables in Progress.
         </div>
       )}
 
@@ -838,8 +997,8 @@ export function ProjectDetailsPage() {
                 <CardDescription>
                   {isOwner
                     ? 'Workspace Owners can update all project fields, timeline, and progress.'
-                    : isAssignedMember
-                      ? 'As an assigned team member, you can update status, progress, and description.'
+                    : role === 'Member'
+                      ? 'Project details are read-only. Update your deliverables in the Progress tab.'
                       : 'Viewing project scope and delivery status.'}
                 </CardDescription>
               </div>
@@ -1035,15 +1194,15 @@ export function ProjectDetailsPage() {
             const revisionCount = project.deliverables.filter((d) => d.status === 'Revision requested').length;
             const upcomingMilestones = [...project.milestones].filter((m) => m.status !== 'Completed').sort((a,b)=>a.target_date.localeCompare(b.target_date)).slice(0,3);
             const upcomingDeliverables = [...project.deliverables].filter((d) => d.status !== 'Approved' && d.due_date).sort((a,b)=>(a.due_date||'').localeCompare(b.due_date||'')).slice(0,3);
-            const memberTitle = (userId) => assignees.find((a) => a.id === userId)?.job_title || (project.assigned_members.find((m) => m.user_id === userId)?.role === 'Owner' ? 'Workspace Owner' : 'Team Member');
+            const memberTitle = (userId: string) => assignees.find((a) => a.id === userId)?.job_title || (project.assigned_members.find((m) => m.user_id === userId)?.role === 'Owner' ? 'Workspace Owner' : 'Team Member');
             const deliverablesByMember = project.assigned_members.map((m) => ({ member: m, items: project.deliverables.filter((d) => d.assignee_user_id === m.user_id) }));
             const unassigned = project.deliverables.filter((d) => !project.assigned_members.some((m) => m.user_id === d.assignee_user_id));
             return (
               <>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+                <div className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${isOwner ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
                   <Card><CardContent className="p-4"><p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--color-text-muted)]">Overall progress</p><div className="mt-2 flex items-end justify-between gap-3"><p className="text-[28px] font-semibold text-[var(--color-text-primary)]">{project.progress}%</p><Badge tone={healthTone(project.health)}>{project.health}</Badge></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--color-surface-secondary)]" role="progressbar" aria-valuenow={project.progress} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-[var(--color-primary)]" style={{width: project.progress + '%'}} /></div><p className="mt-2 text-[12px] text-[var(--color-text-secondary)]">{approvedDeliverables} of {totalDeliverables} deliverables approved (auto-calculated)</p></CardContent></Card>
                   <Card><CardContent className="p-4"><p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--color-text-muted)]">Milestone status</p><div className="mt-3 space-y-2 text-[13px]"><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">Completed</span><span className="font-semibold text-[var(--color-text-primary)]">{project.milestones.filter((m)=>m.status==='Completed').length}</span></div><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">In progress</span><span className="font-semibold text-[var(--color-text-primary)]">{project.milestones.filter((m)=>m.status==='In progress').length}</span></div><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">Not started</span><span className="font-semibold text-[var(--color-text-primary)]">{project.milestones.filter((m)=>m.status==='Not started').length}</span></div></div></CardContent></Card>
-                  <Card><CardContent className="p-4"><p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--color-text-muted)]">Review queue</p><div className="mt-3 space-y-2 text-[13px]"><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">Awaiting review</span><Badge tone={submittedCount>0?'primary':'neutral'}>{submittedCount}</Badge></div><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">Revision requested</span><Badge tone={revisionCount>0?'warning':'neutral'}>{revisionCount}</Badge></div><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">Approved</span><Badge tone="success">{approvedDeliverables}</Badge></div></div></CardContent></Card>
+                  {isOwner && <Card><CardContent className="p-4"><p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--color-text-muted)]">Review queue</p><div className="mt-3 space-y-2 text-[13px]"><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">Awaiting review</span><Badge tone={submittedCount>0?'primary':'neutral'}>{submittedCount}</Badge></div><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">Revision requested</span><Badge tone={revisionCount>0?'warning':'neutral'}>{revisionCount}</Badge></div><div className="flex items-center justify-between"><span className="text-[var(--color-text-secondary)]">Approved</span><Badge tone="success">{approvedDeliverables}</Badge></div></div></CardContent></Card>}
                   <Card><CardContent className="p-4"><p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--color-text-muted)]">Upcoming deadlines</p><div className="mt-3 space-y-2">{upcomingMilestones.length === 0 && upcomingDeliverables.length === 0 ? <p className="text-[13px] text-[var(--color-text-muted)]">No upcoming deadlines.</p> : <>{upcomingMilestones.map((m)=>(<div key={m.id} className="flex items-center justify-between gap-2 text-[12px]"><span className="truncate text-[var(--color-text-secondary)]"><span className="font-medium text-[var(--color-text-primary)]">Milestone:</span> {m.name}</span><span className="shrink-0 text-[var(--color-text-muted)]">{formatShortDate(m.target_date)}</span></div>))}{upcomingDeliverables.slice(0, Math.max(0, 3 - upcomingMilestones.length)).map((d)=>(<div key={d.id} className="flex items-center justify-between gap-2 text-[12px]"><span className="truncate text-[var(--color-text-secondary)]"><span className="font-medium text-[var(--color-text-primary)]">Deliverable:</span> {d.title}</span><span className="shrink-0 text-[var(--color-text-muted)]">{formatShortDate(d.due_date || '')}</span></div>))}</>}</div></CardContent></Card>
                 </div>
 
@@ -1133,7 +1292,11 @@ export function ProjectDetailsPage() {
                           <div key={member.user_id} className="rounded-[var(--radius-control)] border border-[var(--color-border)]">
                             <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface-secondary)] px-4 py-3">
                               <div className="flex items-center gap-2.5"><span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-primary-subtle)] text-[11px] font-bold text-[var(--color-primary)]">{getMemberInitials(member.full_name)}</span><div><p className="text-[13px] font-semibold text-[var(--color-text-primary)]">{member.full_name}</p><p className="text-[11px] text-[var(--color-text-secondary)]">{memberTitle(member.user_id)}</p></div></div>
-                              <Badge tone="neutral">{items.length} deliverable{items.length === 1 ? '' : 's'}</Badge>
+                              <div className="flex flex-wrap items-center justify-end gap-2">
+                                {!isOwner && member.user_id === user?.id && <Badge tone="primary">Your work</Badge>}
+                                {!isOwner && role === 'Member' && member.user_id !== user?.id && <Badge tone="neutral">Team deliverables</Badge>}
+                                {isOwner && <Badge tone="neutral">{items.length} deliverable{items.length === 1 ? '' : 's'}</Badge>}
+                              </div>
                             </div>
                             {items.length === 0 ? <p className="px-4 py-3 text-[13px] text-[var(--color-text-muted)]">No deliverables assigned yet.</p> : (
                               <div className="divide-y divide-[var(--color-border)]">
@@ -1147,13 +1310,40 @@ export function ProjectDetailsPage() {
                                           <p className="mt-1 text-[12px] text-[var(--color-text-secondary)]">{milestone ? 'Milestone: ' + milestone.name : 'Milestone: —'}{d.due_date ? ' • Due ' + formatProjectDate(d.due_date) : ''}</p>
                                           {d.description && <p className="mt-1 text-[13px] text-[var(--color-text-secondary)]">{d.description}</p>}
                                         </div>
-                                        {isOwner && (
-                                          <div className="flex items-center gap-2">
-                                            {d.latest_submission?.url && <a href={d.latest_submission.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--color-border)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-secondary)]"><ExternalLink className="h-3.5 w-3.5" />Open</a>}
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          {d.latest_submission?.url && <a href={d.latest_submission.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--color-border)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-secondary)]"><ExternalLink className="h-3.5 w-3.5" />Open submission</a>}
+                                          {isOwner && d.status === 'Submitted' && (
                                             <Button size="sm" variant="outline" onClick={() => openReviewDrawer(d)}>Review</Button>
-                                          </div>
-                                        )}
+                                          )}
+                                        </div>
                                       </div>
+                                      {!isOwner && role === 'Member' && d.assignee_user_id === user?.id && (
+                                        <div className="mt-3 flex flex-wrap items-end gap-3 rounded-[var(--radius-control)] bg-[var(--color-surface-secondary)] p-3">
+                                          {d.status === 'Not started' || d.status === 'In progress' ? (
+                                            <div className="w-full max-w-[220px]">
+                                              <Select
+                                                label="Your status"
+                                                value={d.status}
+                                                onChange={(event) => void handleDeliverableStatusChange(d, event.target.value as 'Not started' | 'In progress')}
+                                                options={[
+                                                  { value: 'Not started', label: 'Not started' },
+                                                  { value: 'In progress', label: 'In progress' },
+                                                ]}
+                                                disabled={mutatingState}
+                                              />
+                                            </div>
+                                          ) : (
+                                            <p className="mr-auto text-[12px] text-[var(--color-text-secondary)]">
+                                              {d.status === 'Submitted' ? 'Your work is awaiting owner review.' : d.status === 'Revision requested' ? 'Update your work and submit a revision.' : 'This deliverable has been approved.'}
+                                            </p>
+                                          )}
+                                          {(d.status === 'Not started' || d.status === 'In progress' || d.status === 'Revision requested') && (
+                                            <Button size="sm" onClick={() => openSubmissionDrawer(d)}>
+                                              {d.status === 'Revision requested' ? 'Resubmit work' : 'Submit work'}
+                                            </Button>
+                                          )}
+                                        </div>
+                                      )}
                                       <div className="mt-2 grid gap-2 text-[12px] text-[var(--color-text-secondary)] sm:grid-cols-2">
                                         <div className="rounded-[var(--radius-control)] bg-[var(--color-surface-secondary)] px-3 py-2"><p className="font-medium text-[var(--color-text-primary)]">Submission</p>{d.latest_submission ? <p className="mt-1">{d.latest_submission.name} ({d.latest_submission.type}) • {formatTimestamp(d.latest_submission.submitted_at)}{d.latest_submission.note ? ' — ' + d.latest_submission.note : ''}</p> : <p className="mt-1 text-[var(--color-text-muted)]">No submission yet.</p>}</div>
                                         <div className="rounded-[var(--radius-control)] bg-[var(--color-surface-secondary)] px-3 py-2"><p className="font-medium text-[var(--color-text-primary)]">Latest review</p>{d.latest_review ? <p className="mt-1"><span className="font-medium">{d.latest_review.decision}</span> by {d.latest_review.reviewer_name} • {formatTimestamp(d.latest_review.created_at)}{d.latest_review.comment ? ' — "' + d.latest_review.comment + '"' : ''}</p> : <p className="mt-1 text-[var(--color-text-muted)]">Not reviewed yet.</p>}</div>
@@ -1175,12 +1365,13 @@ export function ProjectDetailsPage() {
                   <CardHeader>
                     <div>
                       <CardTitle className="flex items-center gap-2"><ShieldAlert className="h-4 w-4 text-[var(--color-warning)]" />Blockers</CardTitle>
-                      <CardDescription>Issues raised by team members that may affect delivery.</CardDescription>
+                      <CardDescription>Shared project risks and their resolution status.</CardDescription>
                     </div>
+                    {role && <Button size="sm" variant="outline" onClick={() => { setBlockerError(null); setBlockerDrawerOpen(true); }}>Report blocker</Button>}
                   </CardHeader>
                   <CardContent>
                     {(project.blockers || []).length === 0 ? (
-                      <EmptyState icon={<CheckCircle2 className="h-5 w-5" />} title="No blockers reported" description="When team members raise blockers, they will appear here for owner review." />
+                      <EmptyState icon={<CheckCircle2 className="h-5 w-5" />} title="No blockers reported" description="Report anything preventing progress so the project team can help resolve it." />
                     ) : (
                       <div className="space-y-3">
                         {project.blockers.map((b) => (
@@ -1189,9 +1380,10 @@ export function ProjectDetailsPage() {
                               <div>
                                 <div className="flex flex-wrap items-center gap-2"><p className="text-[14px] font-medium text-[var(--color-text-primary)]">{b.title}</p><Badge tone={b.status === 'Resolved' ? 'success' : 'warning'}>{b.status}</Badge></div>
                                 <p className="mt-1 text-[13px] text-[var(--color-text-secondary)]">{b.description}</p>
-                                <p className="mt-2 text-[12px] text-[var(--color-text-muted)]">Reported by {b.reported_by_name} • {formatTimestamp(b.created_at)}{b.resolved_at ? ' • Resolved ' + formatTimestamp(b.resolved_at) : ''}</p>
+                                <p className="mt-2 text-[12px] text-[var(--color-text-muted)]">Reported by {b.reported_by_name} • {formatTimestamp(b.created_at)}{b.resolved_at ? ' • Resolved by ' + (b.resolved_by_name || 'Workspace Owner') + ' ' + formatTimestamp(b.resolved_at) : ''}</p>
+                                {b.deliverable_id && <p className="mt-1 text-[12px] text-[var(--color-text-secondary)]">Deliverable: {project.deliverables.find((item) => item.id === b.deliverable_id)?.title || 'Removed deliverable'}</p>}
                               </div>
-                              {b.deliverable_id && <span className="text-[12px] text-[var(--color-text-secondary)]">Linked deliverable</span>}
+                              {isOwner && b.status === 'Open' && <Button size="sm" variant="outline" disabled={mutatingState} onClick={() => void handleResolveBlocker(b.id)}>Mark resolved</Button>}
                             </div>
                           </div>
                         ))}
@@ -1463,7 +1655,9 @@ export function ProjectDetailsPage() {
                           </Badge>
                         </div>
                         <p className="text-[12px] text-[var(--color-text-secondary)]">
-                          {member.email} &bull; Assigned{' '}
+                          {assignees.find((assignee) => assignee.id === member.user_id)?.job_title ||
+                            (member.role === 'Owner' ? 'Workspace Owner' : 'Team Member')}
+                          {' • '}{member.email} &bull; Assigned{' '}
                           {formatProjectDate(member.assigned_at.slice(0, 10))}
                         </p>
                       </div>
@@ -1489,13 +1683,13 @@ export function ProjectDetailsPage() {
       )}
 
       {/* Tab 4: Activity */}
-      {activeTab === 'activity' && (
+      {isOwner && activeTab === 'activity' && (
         <Card role="tabpanel">
           <CardHeader>
             <div>
               <CardTitle>Activity history</CardTitle>
               <CardDescription>
-                Audit log of creation, status changes, progress updates, team changes, and resources.
+                Shared record of project changes, submissions, feedback, reviews, and blockers.
               </CardDescription>
             </div>
           </CardHeader>
@@ -1669,7 +1863,7 @@ export function ProjectDetailsPage() {
       </Drawer>
 
       {/* Review deliverable drawer */}
-      <Drawer
+      {isOwner && <Drawer
         open={reviewDrawerOpen}
         onClose={() => { if (!reviewSubmitting) { setReviewDrawerOpen(false); setReviewingDeliverable(null); setReviewComment(''); setReviewError(null); } }}
         title={reviewingDeliverable ? `Review: ${reviewingDeliverable.title}` : 'Review deliverable'}
@@ -1703,6 +1897,103 @@ export function ProjectDetailsPage() {
             <Textarea label="Review comment" placeholder="Add feedback for the team member (required for revision requests)" value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} rows={4} />
           </div>
         )}
+      </Drawer>}
+
+      <Drawer
+        open={submissionDrawerOpen}
+        onClose={() => {
+          if (!mutatingState) {
+            setSubmissionDrawerOpen(false);
+            setSubmittingDeliverable(null);
+          }
+        }}
+        title={submittingDeliverable?.status === 'Revision requested' ? 'Resubmit deliverable' : 'Submit deliverable'}
+        description={`Submit work for ${submittingDeliverable?.title || 'your deliverable'} for Workspace Owner review.`}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setSubmissionDrawerOpen(false)} disabled={mutatingState}>Cancel</Button>
+            <Button type="submit" form="deliverable-submission-form" loading={mutatingState}>Submit for review</Button>
+          </>
+        }
+      >
+        <form id="deliverable-submission-form" className="space-y-4" noValidate onSubmit={handleSubmitDeliverable}>
+          {submissionError && <div role="alert" className="rounded-[var(--radius-control)] border border-[var(--color-error)]/30 bg-[var(--color-error-bg)] p-3 text-[13px] text-[var(--color-error-text)]">{submissionError}</div>}
+          <Select
+            label="Submission type"
+            value={submissionType}
+            onChange={(event) => setSubmissionType(event.target.value as 'file' | 'link')}
+            options={[
+              { value: 'file', label: 'File reference' },
+              { value: 'link', label: 'Link' },
+            ]}
+          />
+          {submissionType === 'file' && (
+            <div>
+              <label htmlFor="deliverable-file-picker" className="mb-1.5 block text-[14px] font-medium text-[var(--color-text-primary)]">
+                Choose file
+              </label>
+              <input
+                id="deliverable-file-picker"
+                type="file"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) setSubmissionName(file.name);
+                }}
+                className="block w-full text-[13px] text-[var(--color-text-secondary)] file:mr-3 file:rounded-[var(--radius-xs)] file:border file:border-[var(--color-border)] file:bg-[var(--color-surface-secondary)] file:px-3 file:py-1.5 file:text-[13px] file:font-semibold file:text-[var(--color-text-primary)]"
+              />
+            </div>
+          )}
+          <Input
+            label={submissionType === 'file' ? 'File name or reference' : 'Link title'}
+            value={submissionName}
+            onChange={(event) => setSubmissionName(event.target.value)}
+            placeholder={submissionType === 'file' ? 'e.g. Homepage wireframes.pdf' : 'e.g. Figma prototype'}
+            required
+          />
+          <Input
+            label={submissionType === 'link' ? 'Submission URL' : 'Share URL (optional)'}
+            type="url"
+            value={submissionUrl}
+            onChange={(event) => setSubmissionUrl(event.target.value)}
+            placeholder="https://"
+            required={submissionType === 'link'}
+            helperText={submissionType === 'file' ? 'Add a share link if the file is stored in your team drive.' : undefined}
+          />
+          <Textarea label="Note (optional)" value={submissionNote} onChange={(event) => setSubmissionNote(event.target.value)} rows={3} />
+          <p className="text-[12px] text-[var(--color-text-muted)]">ClientFlow records the file reference or link; keep the actual file in your team’s file-sharing tool.</p>
+        </form>
+      </Drawer>
+
+      <Drawer
+        open={blockerDrawerOpen}
+        onClose={() => {
+          if (!mutatingState) setBlockerDrawerOpen(false);
+        }}
+        title="Report a blocker"
+        description="Describe what is preventing progress so the project team can help."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setBlockerDrawerOpen(false)} disabled={mutatingState}>Cancel</Button>
+            <Button type="submit" form="project-blocker-form" loading={mutatingState}>Report blocker</Button>
+          </>
+        }
+      >
+        <form id="project-blocker-form" className="space-y-4" noValidate onSubmit={handleReportBlocker}>
+          {blockerError && <div role="alert" className="rounded-[var(--radius-control)] border border-[var(--color-error)]/30 bg-[var(--color-error-bg)] p-3 text-[13px] text-[var(--color-error-text)]">{blockerError}</div>}
+          <Input label="What is blocked?" value={blockerTitle} onChange={(event) => setBlockerTitle(event.target.value)} required />
+          <Textarea label="Details" value={blockerDescription} onChange={(event) => setBlockerDescription(event.target.value)} rows={4} required />
+          <Select
+            label="Related deliverable (optional)"
+            value={blockerDeliverableId}
+            onChange={(event) => setBlockerDeliverableId(event.target.value)}
+            options={[
+              { value: '', label: 'Project-wide blocker' },
+              ...project.deliverables
+                .filter((deliverable) => isOwner || deliverable.assignee_user_id === user?.id)
+                .map((deliverable) => ({ value: deliverable.id, label: deliverable.title })),
+            ]}
+          />
+        </form>
       </Drawer>
 
       {/* Add / Edit File drawer */}

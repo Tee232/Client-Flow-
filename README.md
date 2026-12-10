@@ -132,10 +132,14 @@ ClientFlow includes `public/_redirects` which copies automatically to `dist/_red
 
 ---
 
-## Architecture & Future Backend Roadmap
+## Supabase Authentication and Project Data
 
-In this V1 release, backend services (`authService.ts`, `projectService.ts`, `teamService.ts`, `invitationService.ts`) are implemented with an asynchronous service contract backed by `localStorage`.
+When `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are configured, authentication uses Supabase email/password and reads each account's `owner` or `member` role from `public.profiles`. Role selection on the login screen is only a confirmation step; it does not set or grant a role. Keep the service-role key exclusively in Edge Function secrets.
 
-Reference production artifacts for Phase 2 Supabase backend integration are included in:
-- `supabase/migrations/`: PostgreSQL schema with Row-Level Security (RLS) policies.
-- `supabase/functions/`: Deno Edge Functions for secure server-side email dispatch via Resend.
+The Supabase migrations define workspace/project access and RLS-protected progress data. `supabase/seed.sql` creates local demo users and a sample assigned project; local email confirmation is disabled in `supabase/config.toml`. Run `supabase start` and `supabase db reset` to apply migrations and seed the local instance. Both local demo users use `Password123!`.
+
+Copy `.env.example` to `.env` and set the local Supabase URL and anon key before running the browser app.
+
+The browser project services retain localStorage preview data when Supabase environment variables are absent. With Supabase configured, project reads, project administration, assignments, milestones, deliverables, submissions, reviews, blockers, and shared activity use the database policies.
+
+See [`md.documents/ClientFlow authentication test checklist.md`](./md.documents/ClientFlow%20authentication%20test%20checklist.md) for the login cases and backend checks.

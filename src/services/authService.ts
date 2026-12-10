@@ -1,10 +1,15 @@
-import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
+import {
+  getSupabaseClient as createSupabaseClient,
+  isSupabaseConfigured,
+} from '../lib/supabase';
 import type { Profile, Workspace, WorkspaceRole } from '../types';
 
 export interface AuthSessionData {
-  user: Profile;
-  workspace: Workspace | null;
+  userId: string;
+  email: string;
   role: WorkspaceRole | null;
+  profile: Profile;
+  workspace: Workspace | null;
   hasActiveMembership: boolean;
 }
 
@@ -15,552 +20,234 @@ export class AuthError extends Error {
   }
 }
 
-// Pre-created local preview accounts used only when Supabase env vars are not configured yet.
-const PREVIEW_STORAGE_KEY = 'clientflow-preview-auth';
-const PREVIEW_RECOVERY_KEY = 'clientflow-preview-recovery';
-const PREVIEW_ACCEPTED_USERS_KEY = 'clientflow-preview-accepted-users';
-const PREVIEW_REMEMBERED_EMAIL_KEY = 'clientflow-remembered-email';
-const PREVIEW_PASSWORDS_KEY = 'clientflow-preview-passwords';
-const PREVIEW_PROFILE_UPDATES_KEY = 'clientflow-preview-profile-updates';
+const REMEMBERED_EMAIL_KEY = 'clientflow_remembered_email';
 
-interface PreviewAccountRecord {
-  user: Profile;
-  password: string;
-  workspace: Workspace | null;
-  role: WorkspaceRole | null;
-}
-
-const PREVIEW_WORKSPACE: Workspace = {
-  id: '00000000-0000-0000-0000-000000000001',
-  name: 'ClientFlow Studio',
-  created_at: '2026-01-01T00:00:00.000Z',
-};
-
-const INITIAL_PREVIEW_ACCOUNTS: PreviewAccountRecord[] = [
-  {
-    user: {
-      id: '00000000-0000-0000-0000-000000000101',
-      full_name: 'Alex Morgan',
-      email: 'owner@clientflow.studio',
-      created_at: '2026-01-01T00:00:00.000Z',
-    },
-    password: 'Password123!',
-    workspace: PREVIEW_WORKSPACE,
-    role: 'Owner',
-  },
-  {
-    user: {
-      id: '00000000-0000-0000-0000-000000000102',
-      full_name: 'Jordan Lee',
-      email: 'member@clientflow.studio',
-      created_at: '2026-01-02T00:00:00.000Z',
-    },
-    password: 'Password123!',
-    workspace: PREVIEW_WORKSPACE,
-    role: 'Member',
-  },
-  {
-    user: {
-      id: '00000000-0000-0000-0000-000000000104',
-      full_name: 'Alex Morgan',
-      email: 'owner@clientflow.com',
-      created_at: '2026-01-01T00:00:00.000Z',
-    },
-    password: 'Password123!',
-    workspace: PREVIEW_WORKSPACE,
-    role: 'Owner',
-  },
-  {
-    user: {
-      id: '00000000-0000-0000-0000-000000000105',
-      full_name: 'Jordan Lee',
-      email: 'member@clientflow.com',
-      created_at: '2026-01-02T00:00:00.000Z',
-    },
-    password: 'Password123!',
-    workspace: PREVIEW_WORKSPACE,
-    role: 'Member',
-  },
-  {
-    user: {
-      id: '00000000-0000-0000-0000-000000000106',
-      full_name: 'Tolu Oyebola',
-      email: 'tolu@clientflow.com',
-      created_at: '2026-01-02T00:00:00.000Z',
-    },
-    password: 'Password123!',
-    workspace: PREVIEW_WORKSPACE,
-    role: 'Member',
-  },
-  {
-    user: {
-      id: '00000000-0000-0000-0000-000000000103',
-      full_name: 'Unassigned User',
-      email: 'nomember@clientflow.studio',
-      created_at: '2026-01-03T00:00:00.000Z',
-    },
-    password: 'Password123!',
-    workspace: null,
-    role: null,
-  },
-];
-
-const previewAccounts = INITIAL_PREVIEW_ACCOUNTS.map((item) => ({ ...item }));
-
-function getPasswordOverrides(): Record<string, string> {
-  try {
-    const raw = localStorage.getItem(PREVIEW_PASSWORDS_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
-  } catch {
-    return {};
+function getSupabaseClient() {
+  if (!isSupabaseConfigured()) {
+    throw new AuthError('Authentication service is not configured.');
   }
+  return createSupabaseClient();
 }
 
-function getProfileOverrides(): Record<string, Partial<Profile>> {
-  try {
-    const raw = localStorage.getItem(PREVIEW_PROFILE_UPDATES_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, Partial<Profile>>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function getAllPreviewAccounts(): PreviewAccountRecord[] {
-  const pwOverrides = getPasswordOverrides();
-  const profileOverrides = getProfileOverrides();
-  let base = previewAccounts;
-  try {
-    const raw = localStorage.getItem(PREVIEW_ACCEPTED_USERS_KEY);
-    if (raw) {
-      const accepted = JSON.parse(raw) as PreviewAccountRecord[];
-      base = [...previewAccounts, ...accepted];
-    }
-  } catch {
-    base = previewAccounts;
-  }
-
-  return base.map((record) => {
-    const emailKey = record.user.email.toLowerCase();
-    const profilePatch = profileOverrides[emailKey];
-    const passwordOverride = pwOverrides[emailKey];
-    return {
-      ...record,
-      password: passwordOverride ?? record.password,
-      user: profilePatch ? { ...record.user, ...profilePatch } : record.user,
-    };
-  });
-}
-
-function getStoredPreviewSession(): AuthSessionData | null {
-  try {
-    const raw =
-      localStorage.getItem(PREVIEW_STORAGE_KEY) ?? sessionStorage.getItem(PREVIEW_STORAGE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as AuthSessionData;
-  } catch {
-    return null;
-  }
-}
-
-function setStoredPreviewSession(session: AuthSessionData | null, rememberMe = true): void {
-  try {
-    if (session) {
-      const serialized = JSON.stringify(session);
-      if (rememberMe) {
-        localStorage.setItem(PREVIEW_STORAGE_KEY, serialized);
-        sessionStorage.removeItem(PREVIEW_STORAGE_KEY);
-      } else {
-        sessionStorage.setItem(PREVIEW_STORAGE_KEY, serialized);
-        localStorage.removeItem(PREVIEW_STORAGE_KEY);
-      }
-    } else {
-      localStorage.removeItem(PREVIEW_STORAGE_KEY);
-      sessionStorage.removeItem(PREVIEW_STORAGE_KEY);
-    }
-  } catch {
-    // Ignore storage errors in restricted environments
-  }
-}
-
-/**
- * Returns the remembered work email address if the user opted in previously.
- */
-export function getRememberedEmail(): string {
-  try {
-    return localStorage.getItem(PREVIEW_REMEMBERED_EMAIL_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function persistRememberedEmail(email: string, rememberMe: boolean): void {
-  try {
-    if (rememberMe) {
-      localStorage.setItem(PREVIEW_REMEMBERED_EMAIL_KEY, email);
-    } else {
-      localStorage.removeItem(PREVIEW_REMEMBERED_EMAIL_KEY);
-    }
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-async function fetchSupabaseSessionData(
-  userId: string,
-  fallbackEmail: string
-): Promise<AuthSessionData> {
-  const supabase = getSupabaseClient();
-
-  const { data: profileData, error: profileError } = await supabase
+async function fetchSupabaseSessionData(userId: string, email: string): Promise<AuthSessionData> {
+  const client = getSupabaseClient();
+  const { data: profileData, error: profileError } = await client
     .from('profiles')
-    .select('id, full_name, email, created_at')
+    .select('id, full_name, email, role')
     .eq('id', userId)
     .maybeSingle();
 
   if (profileError) {
-    throw new AuthError('Unable to load user profile.');
+    throw new AuthError('Unable to verify your account role. Please try again.');
+  }
+  if (!profileData || (profileData.role !== 'owner' && profileData.role !== 'member')) {
+    throw new AuthError('Unable to verify your account role. Please contact your workspace owner.');
   }
 
-  const { data: membershipData, error: membershipError } = await supabase
+  const role: WorkspaceRole = profileData.role === 'owner' ? 'Owner' : 'Member';
+  const { data: membershipData, error: membershipError } = await client
     .from('workspace_members')
-    .select('workspace_id, role, workspaces ( id, name, created_at )')
+    .select('workspace_id, workspaces(id, name)')
     .eq('user_id', userId)
     .limit(1)
     .maybeSingle();
 
   if (membershipError) {
-    throw new AuthError('Unable to verify workspace membership.');
+    throw new AuthError(
+      'Unable to load your workspace. Confirm the Supabase migrations are applied and your account has workspace membership.'
+    );
   }
 
-  const profile: Profile = profileData ?? {
-    id: userId,
-    full_name: fallbackEmail.split('@')[0] || 'User',
-    email: fallbackEmail,
-    created_at: new Date().toISOString(),
+  const workspaceRecord = membershipData?.workspaces;
+  const workspaceData = Array.isArray(workspaceRecord) ? workspaceRecord[0] : workspaceRecord;
+  const workspace = workspaceData
+    ? {
+        id: workspaceData.id,
+        name: workspaceData.name,
+        created_at: workspaceData.created_at ?? '',
+      }
+    : null;
+
+  const profile: Profile = {
+    id: profileData.id,
+    full_name: profileData.full_name ?? '',
+    email: profileData.email ?? email,
+    role: profileData.role,
+    created_at: profileData.created_at ?? new Date().toISOString(),
   };
-
-  if (!membershipData) {
-    return {
-      user: profile,
-      workspace: null,
-      role: null,
-      hasActiveMembership: false,
-    };
-  }
-
-  const workspaceRecord = Array.isArray(membershipData.workspaces)
-    ? membershipData.workspaces[0]
-    : membershipData.workspaces;
-
-  const role: WorkspaceRole = membershipData.role === 'Owner' ? 'Owner' : 'Member';
 
   return {
-    user: profile,
-    workspace: workspaceRecord ?? null,
+    userId,
+    email,
     role,
-    hasActiveMembership: Boolean(workspaceRecord),
+    profile,
+    workspace,
+    hasActiveMembership: Boolean(membershipData),
   };
 }
 
-/**
- * Retrieves the currently authenticated user's session and workspace role.
- */
-export async function getCurrentSession(): Promise<AuthSessionData | null> {
-  if (!isSupabaseConfigured()) {
-    return getStoredPreviewSession();
+async function clearUnverifiedSession() {
+  const client = getSupabaseClient();
+  const { error } = await client.auth.signOut({ scope: 'local' });
+  if (error) {
+    throw new AuthError('Unable to clear the unverified session. Please try again.');
   }
-
-  const supabase = getSupabaseClient();
-  const { data, error } = await supabase.auth.getSession();
-  if (error || !data.session?.user) {
-    return null;
-  }
-
-  return fetchSupabaseSessionData(
-    data.session.user.id,
-    data.session.user.email ?? ''
-  );
 }
 
-/**
- * Authenticates a pre-created user using email and password.
- */
-export async function signInWithPassword(
+export async function getCurrentSession(): Promise<AuthSessionData | null> {
+  if (!isSupabaseConfigured()) return null;
+
+  const client = getSupabaseClient();
+  const { data, error } = await client.auth.getSession();
+  if (error || !data.session?.user) return null;
+
+  try {
+    return await fetchSupabaseSessionData(data.session.user.id, data.session.user.email ?? '');
+  } catch (sessionError) {
+    await clearUnverifiedSession();
+    throw sessionError;
+  }
+}
+
+export async function signIn(
   email: string,
   password: string,
-  rememberMe = true
+  rememberMe = false,
 ): Promise<AuthSessionData> {
+  const client = getSupabaseClient();
   const normalizedEmail = email.trim().toLowerCase();
-
-  if (!isSupabaseConfigured()) {
-    const match = getAllPreviewAccounts().find(
-      (account) =>
-        account.user.email.toLowerCase() === normalizedEmail &&
-        account.password === password
-    );
-
-    if (!match) {
-      throw new AuthError('Invalid email or password.');
-    }
-
-    const session: AuthSessionData = {
-      user: match.user,
-      workspace: match.workspace,
-      role: match.role,
-      hasActiveMembership: Boolean(match.workspace && match.role),
-    };
-    setStoredPreviewSession(session, rememberMe);
-    persistRememberedEmail(normalizedEmail, rememberMe);
-    return session;
-  }
-
-  persistRememberedEmail(normalizedEmail, rememberMe);
-
-  const supabase = getSupabaseClient();
-  const { data, error } = await supabase.auth.signInWithPassword({
+  const { data, error } = await client.auth.signInWithPassword({
     email: normalizedEmail,
     password,
   });
 
-  if (error || !data.user) {
-    throw new AuthError(error?.message || 'Invalid email or password.');
+  if (error) {
+    const status = (error as { status?: number }).status;
+    if (status !== 400 && status !== 401) {
+      throw new AuthError('Unable to sign in. Please try again.');
+    }
+    throw new AuthError('Invalid email or password.');
+  }
+  if (!data.user) throw new AuthError('Invalid email or password.');
+
+  if (rememberMe) {
+    persistRememberedEmail(normalizedEmail, true);
+  } else {
+    persistRememberedEmail('', false);
   }
 
-  return fetchSupabaseSessionData(data.user.id, data.user.email ?? normalizedEmail);
+  try {
+    return await fetchSupabaseSessionData(data.user.id, data.user.email ?? normalizedEmail);
+  } catch (sessionError) {
+    await clearUnverifiedSession();
+    throw sessionError;
+  }
 }
 
-/**
- * Requests a password recovery email for an existing account.
- */
 export async function requestPasswordReset(email: string): Promise<void> {
-  const normalizedEmail = email.trim().toLowerCase();
-
-  if (!isSupabaseConfigured()) {
-    try {
-      sessionStorage.setItem(PREVIEW_RECOVERY_KEY, normalizedEmail);
-    } catch {
-      // Ignore storage errors
-    }
-    return;
-  }
-
-  const supabase = getSupabaseClient();
+  const client = getSupabaseClient();
   const redirectTo = `${window.location.origin}/reset-password`;
-  const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-    redirectTo,
-  });
-
-  if (error) {
-    throw new AuthError(error.message || 'Unable to send password recovery email.');
-  }
+  const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo });
+  if (error) throw new AuthError('Unable to send a password reset email. Please try again.');
 }
 
-/**
- * Updates the recovering user's password.
- */
-export async function updatePassword(newPassword: string): Promise<void> {
-  if (!isSupabaseConfigured()) {
-    try {
-      const recoveryEmail = sessionStorage.getItem(PREVIEW_RECOVERY_KEY);
-      if (recoveryEmail) {
-        const account = previewAccounts.find(
-          (item) => item.user.email.toLowerCase() === recoveryEmail
-        );
-        if (account) {
-          account.password = newPassword;
-        }
-        const rawAccepted = localStorage.getItem(PREVIEW_ACCEPTED_USERS_KEY);
-        if (rawAccepted) {
-          const accepted = JSON.parse(rawAccepted) as PreviewAccountRecord[];
-          let changed = false;
-          for (const item of accepted) {
-            if (item.user.email.toLowerCase() === recoveryEmail) {
-              item.password = newPassword;
-              changed = true;
-            }
-          }
-          if (changed) {
-            localStorage.setItem(PREVIEW_ACCEPTED_USERS_KEY, JSON.stringify(accepted));
-          }
-        }
-        sessionStorage.removeItem(PREVIEW_RECOVERY_KEY);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-    return;
-  }
-
-  const supabase = getSupabaseClient();
-  const { error } = await supabase.auth.updateUser({ password: newPassword });
-
-  if (error) {
-    throw new AuthError(error.message || 'Unable to reset password.');
-  }
+export async function updatePassword(password: string): Promise<void> {
+  const client = getSupabaseClient();
+  const { error } = await client.auth.updateUser({ password });
+  if (error) throw new AuthError('Unable to update your password. Please try again.');
 }
 
-/**
- * Updates the active user's profile fields (simulated in localStorage for preview mode).
- */
 export async function updateAccountProfile(updates: {
-  full_name: string;
+  full_name?: string;
   phone?: string;
   department?: string;
   job_title?: string;
 }): Promise<AuthSessionData> {
-  const trimmedName = updates.full_name.trim();
-  if (!trimmedName) {
-    throw new AuthError('Full name is required.');
+  const client = getSupabaseClient();
+  const { data: userData, error: userError } = await client.auth.getUser();
+  if (userError || !userData.user) {
+    throw new AuthError('You must be signed in to update your profile.');
   }
 
-  if (!isSupabaseConfigured()) {
-    const current = getStoredPreviewSession();
-    if (!current) {
-      throw new AuthError('No active session found.');
-    }
+  const { error: profileError } = await client
+    .from('profiles')
+    .update({
+      ...(updates.full_name === undefined ? {} : { full_name: updates.full_name }),
+      ...(updates.phone === undefined ? {} : { phone: updates.phone }),
+      ...(updates.department === undefined ? {} : { department: updates.department }),
+      ...(updates.job_title === undefined ? {} : { job_title: updates.job_title }),
+    })
+    .eq('id', userData.user.id);
 
-    const updatedUser: Profile = {
-      ...current.user,
-      full_name: trimmedName,
-      phone: updates.phone?.trim() || undefined,
-      department: updates.department?.trim() || undefined,
-      job_title: updates.job_title?.trim() || undefined,
-    };
+  if (profileError) throw new AuthError('Unable to update your profile. Please try again.');
+  return fetchSupabaseSessionData(userData.user.id, userData.user.email ?? '');
+}
 
-    const nextSession: AuthSessionData = {
-      ...current,
-      user: updatedUser,
-    };
-
-    const useLocalStorage = Boolean(localStorage.getItem(PREVIEW_STORAGE_KEY));
-    setStoredPreviewSession(nextSession, useLocalStorage);
-
-    try {
-      const overrides = getProfileOverrides();
-      overrides[updatedUser.email.toLowerCase()] = {
-        full_name: updatedUser.full_name,
-        phone: updatedUser.phone,
-        department: updatedUser.department,
-        job_title: updatedUser.job_title,
-      };
-      localStorage.setItem(PREVIEW_PROFILE_UPDATES_KEY, JSON.stringify(overrides));
-    } catch {
-      // Ignore storage errors
-    }
-
-    return nextSession;
+export async function changeAccountPassword(currentPassword: string, newPassword: string): Promise<void> {
+  const client = getSupabaseClient();
+  const { data: userData, error: userError } = await client.auth.getUser();
+  if (userError || !userData.user?.email) {
+    throw new AuthError('You must be signed in to change your password.');
   }
 
-  const supabase = getSupabaseClient();
-  const { data, error } = await supabase.auth.updateUser({
-    data: {
-      full_name: trimmedName,
-      phone: updates.phone?.trim(),
-      department: updates.department?.trim(),
-      job_title: updates.job_title?.trim(),
-    },
+  const { error: verificationError } = await client.auth.signInWithPassword({
+    email: userData.user.email,
+    password: currentPassword,
   });
-  if (error || !data.user) {
-    throw new AuthError(error?.message || 'Unable to update profile.');
-  }
-  return fetchSupabaseSessionData(data.user.id, data.user.email ?? '');
+  if (verificationError) throw new AuthError('Current password is incorrect.');
+
+  await updatePassword(newPassword);
 }
 
-/**
- * Changes the active user's password after verifying their current password.
- */
-export async function changeAccountPassword(
-  currentPassword: string,
-  newPassword: string
-): Promise<void> {
-  if (!currentPassword) {
-    throw new AuthError('Current password is required.');
-  }
-  if (!newPassword || newPassword.length < 8) {
-    throw new AuthError('New password must be at least 8 characters.');
-  }
-  if (currentPassword === newPassword) {
-    throw new AuthError('New password must be different from your current password.');
-  }
-
-  if (!isSupabaseConfigured()) {
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    const currentSession = getStoredPreviewSession();
-    if (!currentSession) {
-      throw new AuthError('No active session found.');
-    }
-
-    const emailKey = currentSession.user.email.toLowerCase();
-    const accounts = getAllPreviewAccounts();
-    const matched = accounts.find((acc) => acc.user.email.toLowerCase() === emailKey);
-    const expectedPassword = matched?.password ?? 'Password123!';
-
-    if (currentPassword !== expectedPassword) {
-      throw new AuthError('Current password is incorrect.');
-    }
-
-    try {
-      const overrides = getPasswordOverrides();
-      overrides[emailKey] = newPassword;
-      localStorage.setItem(PREVIEW_PASSWORDS_KEY, JSON.stringify(overrides));
-    } catch {
-      // Ignore storage errors
-    }
-    return;
-  }
-
-  const supabase = getSupabaseClient();
-  const { error } = await supabase.auth.updateUser({ password: newPassword });
-  if (error) {
-    throw new AuthError(error.message || 'Unable to change password.');
-  }
-}
-
-/**
- * Signs out the active user and clears session state.
- */
 export async function signOut(): Promise<void> {
-  if (!isSupabaseConfigured()) {
-    setStoredPreviewSession(null);
-    return;
-  }
+  if (!isSupabaseConfigured()) return;
+  const { error } = await getSupabaseClient().auth.signOut({ scope: 'local' });
+  if (error) throw new AuthError('Unable to sign out. Please try again.');
+}
 
-  const supabase = getSupabaseClient();
-  const { error } = await supabase.auth.signOut();
-  if (error) {
-    throw new AuthError(error.message || 'Unable to sign out.');
+export function getRememberedEmail(): string | null {
+  try {
+    return localStorage.getItem(REMEMBERED_EMAIL_KEY);
+  } catch {
+    return null;
   }
 }
 
-/**
- * Subscribes to external auth state changes (token refresh, expiry, or sign-out).
- */
-export function subscribeToAuthChanges(
-  onChange: (session: AuthSessionData | null) => void
-): () => void {
-  if (!isSupabaseConfigured()) {
-    return () => {};
+export function persistRememberedEmail(email: string, rememberMe: boolean): void {
+  try {
+    if (rememberMe && email) {
+      localStorage.setItem(REMEMBERED_EMAIL_KEY, email);
+    } else {
+      localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+    }
+  } catch {
+    // Remembering an email is optional when storage is unavailable.
   }
+}
 
-  const supabase = getSupabaseClient();
-  const {
-    data: { subscription },
-  } = supabase.auth.onAuthStateChange(async (_event, session) => {
-    if (!session?.user) {
+export function subscribeToAuthChanges(
+  onChange: (session: AuthSessionData | null) => void,
+): { unsubscribe: () => void } {
+  if (!isSupabaseConfigured()) return { unsubscribe: () => {} };
+
+  const { data: authListener } = getSupabaseClient().auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_OUT' || !session?.user) {
       onChange(null);
       return;
     }
 
-    try {
-      const sessionData = await fetchSupabaseSessionData(
-        session.user.id,
-        session.user.email ?? ''
-      );
-      onChange(sessionData);
-    } catch {
-      onChange(null);
-    }
+    if (event !== 'TOKEN_REFRESHED') return;
+
+    void fetchSupabaseSessionData(session.user.id, session.user.email ?? '')
+      .then(onChange)
+      .catch((error: unknown) => {
+        console.error('Unable to validate the authenticated profile.', error);
+        onChange(null);
+        void clearUnverifiedSession().catch((signOutError) => {
+          console.error('Unable to clear an unverified authentication session.', signOutError);
+        });
+      });
   });
 
-  return () => subscription.unsubscribe();
+  return { unsubscribe: () => authListener.subscription.unsubscribe() };
 }

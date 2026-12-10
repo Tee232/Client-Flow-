@@ -214,6 +214,26 @@ export interface ReviewDeliverableInput {
   comment: string;
 }
 
+export interface CreateProjectBlockerInput {
+  workspaceId: string;
+  projectId: string;
+  actorUserId: string;
+  actorRole: WorkspaceRole;
+  actorName: string;
+  title: string;
+  description: string;
+  deliverableId?: string;
+}
+
+export interface ResolveProjectBlockerInput {
+  workspaceId: string;
+  projectId: string;
+  blockerId: string;
+  actorUserId: string;
+  actorRole: WorkspaceRole;
+  actorName: string;
+}
+
 export interface WorkspaceAssignee {
   id: string;
   full_name: string;
@@ -344,6 +364,121 @@ function getPreviewSeedProjectsRaw(): Array<Partial<Project> & Pick<Project, 'id
           added_by: 'Alex Morgan',
         },
       ],
+      milestones: [
+        {
+          id: 'ms-1001',
+          project_id: '10000000-0000-0000-0000-000000000001',
+          name: 'Creative direction',
+          description: 'Confirm visual direction and core identity concepts.',
+          target_date: offsetIsoDate(-3),
+          status: 'Completed',
+          created_at: '2026-11-01T09:00:00.000Z',
+          updated_at: '2026-11-12T15:30:00.000Z',
+        },
+        {
+          id: 'ms-1002',
+          project_id: '10000000-0000-0000-0000-000000000001',
+          name: 'Brand production',
+          description: 'Finalize the identity system and packaging deliverables.',
+          target_date: offsetIsoDate(3),
+          status: 'In progress',
+          created_at: '2026-11-13T10:00:00.000Z',
+          updated_at: '2026-11-25T14:30:00.000Z',
+        },
+      ],
+      deliverables: [
+        {
+          id: 'del-1001',
+          project_id: '10000000-0000-0000-0000-000000000001',
+          milestone_id: 'ms-1001',
+          title: 'Logo concept refinements',
+          description: 'Refine the approved logo direction with final spacing and color variants.',
+          assignee_user_id: '00000000-0000-0000-0000-000000000102',
+          assignee_name: 'Jordan Lee',
+          due_date: offsetIsoDate(-5),
+          status: 'Approved',
+          submissions: [],
+          review_history: [],
+          latest_submission: null,
+          latest_review: null,
+          created_at: '2026-11-04T09:30:00.000Z',
+          updated_at: '2026-11-12T16:00:00.000Z',
+        },
+        {
+          id: 'del-1002',
+          project_id: '10000000-0000-0000-0000-000000000001',
+          milestone_id: 'ms-1002',
+          title: 'Brand guidelines handoff',
+          description: 'Prepare the client-ready guidelines with usage examples.',
+          assignee_user_id: '00000000-0000-0000-0000-000000000102',
+          assignee_name: 'Jordan Lee',
+          due_date: offsetIsoDate(2),
+          status: 'Submitted',
+          submissions: [
+            {
+              id: 'sub-1001',
+              deliverable_id: 'del-1002',
+              type: 'link',
+              name: 'Brand guidelines review link',
+              url: 'https://www.figma.com',
+              note: 'Final spacing, typography, and color rules are included.',
+              submitted_by_user_id: '00000000-0000-0000-0000-000000000102',
+              submitted_by_name: 'Jordan Lee',
+              submitted_at: '2026-11-25T14:30:00.000Z',
+            },
+          ],
+          review_history: [],
+          latest_submission: {
+            id: 'sub-1001',
+            deliverable_id: 'del-1002',
+            type: 'link',
+            name: 'Brand guidelines review link',
+            url: 'https://www.figma.com',
+            note: 'Final spacing, typography, and color rules are included.',
+            submitted_by_user_id: '00000000-0000-0000-0000-000000000102',
+            submitted_by_name: 'Jordan Lee',
+            submitted_at: '2026-11-25T14:30:00.000Z',
+          },
+          latest_review: null,
+          created_at: '2026-11-13T10:15:00.000Z',
+          updated_at: '2026-11-25T14:30:00.000Z',
+        },
+        {
+          id: 'del-1003',
+          project_id: '10000000-0000-0000-0000-000000000001',
+          milestone_id: 'ms-1002',
+          title: 'Packaging template kit',
+          description: 'Adapt approved identity assets across primary packaging templates.',
+          assignee_user_id: '00000000-0000-0000-0000-000000000102',
+          assignee_name: 'Jordan Lee',
+          due_date: offsetIsoDate(4),
+          status: 'Revision requested',
+          submissions: [],
+          review_history: [
+            {
+              id: 'rev-1001',
+              deliverable_id: 'del-1003',
+              decision: 'Revision requested',
+              comment: 'Please swap in the approved production dimensions and confirm the label hierarchy before resubmission.',
+              reviewer_user_id: '00000000-0000-0000-0000-000000000101',
+              reviewer_name: 'Alex Morgan',
+              created_at: '2026-11-24T10:10:00.000Z',
+            },
+          ],
+          latest_submission: null,
+          latest_review: {
+            id: 'rev-1001',
+            deliverable_id: 'del-1003',
+            decision: 'Revision requested',
+            comment: 'Please swap in the approved production dimensions and confirm the label hierarchy before resubmission.',
+            reviewer_user_id: '00000000-0000-0000-0000-000000000101',
+            reviewer_name: 'Alex Morgan',
+            created_at: '2026-11-24T10:10:00.000Z',
+          },
+          created_at: '2026-11-18T11:00:00.000Z',
+          updated_at: '2026-11-24T09:20:00.000Z',
+        },
+      ],
       activity: [
         {
           id: 'act-1',
@@ -378,9 +513,9 @@ function getPreviewSeedProjectsRaw(): Array<Partial<Project> & Pick<Project, 'id
         {
           id: 'blk-1001',
           project_id: '10000000-0000-0000-0000-000000000001',
-          deliverable_id: 'del-1001',
-          title: 'Client feedback pending on logo direction',
-          description: 'Northstar stakeholders have not confirmed which concept to move forward with, which may delay launch asset production.',
+          deliverable_id: 'del-1003',
+          title: 'Packaging template content pending',
+          description: 'Northstar product dimensions and final ingredient copy are still needed before the packaging template kit can be completed.',
           reported_by_user_id: '00000000-0000-0000-0000-000000000102',
           reported_by_name: 'Jordan Lee',
           status: 'Open',
@@ -432,6 +567,118 @@ function getPreviewSeedProjectsRaw(): Array<Partial<Project> & Pick<Project, 'id
           added_by: 'Jordan Lee',
         },
       ],
+      milestones: [
+        {
+          id: 'ms-2001',
+          project_id: '10000000-0000-0000-0000-000000000002',
+          name: 'Build and integration',
+          description: 'Complete responsive implementation and campaign interactions.',
+          target_date: offsetIsoDate(5),
+          status: 'Completed',
+          created_at: '2026-10-22T11:00:00.000Z',
+          updated_at: '2026-11-20T10:00:00.000Z',
+        },
+        {
+          id: 'ms-2002',
+          project_id: '10000000-0000-0000-0000-000000000002',
+          name: 'Final quality review',
+          description: 'Complete stakeholder review, QA, and final handoff.',
+          target_date: offsetIsoDate(8),
+          status: 'In progress',
+          created_at: '2026-11-21T09:00:00.000Z',
+          updated_at: '2026-11-24T16:15:00.000Z',
+        },
+      ],
+      deliverables: [
+        {
+          id: 'del-2001',
+          project_id: '10000000-0000-0000-0000-000000000002',
+          milestone_id: 'ms-2001',
+          title: 'Responsive microsite build',
+          description: 'Implement the approved desktop and mobile campaign experience.',
+          assignee_user_id: '00000000-0000-0000-0000-000000000102',
+          assignee_name: 'Jordan Lee',
+          due_date: offsetIsoDate(3),
+          status: 'Approved',
+          submissions: [],
+          review_history: [],
+          latest_submission: null,
+          latest_review: null,
+          created_at: '2026-10-23T09:00:00.000Z',
+          updated_at: '2026-11-20T10:30:00.000Z',
+        },
+        {
+          id: 'del-2002',
+          project_id: '10000000-0000-0000-0000-000000000002',
+          milestone_id: 'ms-2002',
+          title: 'QA and launch checklist',
+          description: 'Validate links, tracking, accessibility, and launch readiness.',
+          assignee_user_id: '00000000-0000-0000-0000-000000000102',
+          assignee_name: 'Jordan Lee',
+          due_date: offsetIsoDate(7),
+          status: 'Submitted',
+          submissions: [
+            {
+              id: 'sub-2001',
+              deliverable_id: 'del-2002',
+              type: 'file',
+              name: 'QA-Checklist-Autumn-Site.pdf',
+              note: 'Launch checklist completed across desktop and mobile.',
+              submitted_by_user_id: '00000000-0000-0000-0000-000000000102',
+              submitted_by_name: 'Jordan Lee',
+              submitted_at: '2026-11-24T16:00:00.000Z',
+            },
+          ],
+          review_history: [],
+          latest_submission: {
+            id: 'sub-2001',
+            deliverable_id: 'del-2002',
+            type: 'file',
+            name: 'QA-Checklist-Autumn-Site.pdf',
+            note: 'Launch checklist completed across desktop and mobile.',
+            submitted_by_user_id: '00000000-0000-0000-0000-000000000102',
+            submitted_by_name: 'Jordan Lee',
+            submitted_at: '2026-11-24T16:00:00.000Z',
+          },
+          latest_review: null,
+          created_at: '2026-11-21T09:15:00.000Z',
+          updated_at: '2026-11-24T16:00:00.000Z',
+        },
+        {
+          id: 'del-2003',
+          project_id: '10000000-0000-0000-0000-000000000002',
+          milestone_id: 'ms-2002',
+          title: 'Campaign social asset pack',
+          description: 'Prepare the final set of campaign crops and platform-ready exports.',
+          assignee_user_id: '00000000-0000-0000-0000-000000000102',
+          assignee_name: 'Jordan Lee',
+          due_date: offsetIsoDate(12),
+          status: 'Not started',
+          submissions: [],
+          review_history: [],
+          latest_submission: null,
+          latest_review: null,
+          created_at: '2026-11-22T09:30:00.000Z',
+          updated_at: '2026-11-22T09:30:00.000Z',
+        },
+        {
+          id: 'del-2004',
+          project_id: '10000000-0000-0000-0000-000000000002',
+          milestone_id: 'ms-2002',
+          title: 'Analytics and accessibility checks',
+          description: 'Verify campaign tracking and complete keyboard and contrast checks.',
+          assignee_user_id: '00000000-0000-0000-0000-000000000102',
+          assignee_name: 'Jordan Lee',
+          due_date: offsetIsoDate(6),
+          status: 'In progress',
+          submissions: [],
+          review_history: [],
+          latest_submission: null,
+          latest_review: null,
+          created_at: '2026-11-23T09:30:00.000Z',
+          updated_at: '2026-11-25T13:45:00.000Z',
+        },
+      ],
       activity: [
         {
           id: 'act-5',
@@ -472,9 +719,47 @@ function getPreviewSeedProjectsRaw(): Array<Partial<Project> & Pick<Project, 'id
           role: 'Owner',
           assigned_at: '2026-10-05T08:30:00.000Z',
         },
+        {
+          user_id: '00000000-0000-0000-0000-000000000102',
+          full_name: 'Jordan Lee',
+          email: 'member@clientflow.studio',
+          role: 'Member',
+          assigned_at: '2026-10-06T09:00:00.000Z',
+        },
       ],
       files: [],
       links: [],
+      milestones: [
+        {
+          id: 'ms-3001',
+          project_id: '10000000-0000-0000-0000-000000000003',
+          name: 'Packaging system',
+          description: 'Complete validated dielines and production specifications.',
+          target_date: offsetIsoDate(-8),
+          status: 'Completed',
+          created_at: '2026-10-05T08:30:00.000Z',
+          updated_at: '2026-11-18T10:00:00.000Z',
+        },
+      ],
+      deliverables: [
+        {
+          id: 'del-3001',
+          project_id: '10000000-0000-0000-0000-000000000003',
+          milestone_id: 'ms-3001',
+          title: 'Final dielines and print specification',
+          description: 'Package the approved dielines and sustainable print specifications.',
+          assignee_user_id: '00000000-0000-0000-0000-000000000102',
+          assignee_name: 'Jordan Lee',
+          due_date: offsetIsoDate(-10),
+          status: 'Approved',
+          submissions: [],
+          review_history: [],
+          latest_submission: null,
+          latest_review: null,
+          created_at: '2026-10-08T09:00:00.000Z',
+          updated_at: '2026-11-18T10:30:00.000Z',
+        },
+      ],
       activity: [
         {
           id: 'act-7',
@@ -590,6 +875,16 @@ function isPastDate(dateStr: string, today = new Date()): boolean {
   return date < t;
 }
 
+function isWithinDays(dateStr: string, days: number, today = new Date()): boolean {
+  const date = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return false;
+  const start = new Date(today);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + days);
+  return date >= start && date <= end;
+}
+
 function computeMemberProgress(deliverables: ProjectDeliverable[], assignedMembers: ProjectAssignedMember[]): ProjectMemberProgress[] {
   const membersById = new Map<string, ProjectMemberProgress>();
   for (const member of assignedMembers) {
@@ -619,18 +914,31 @@ function computeMemberProgress(deliverables: ProjectDeliverable[], assignedMembe
   }));
 }
 
-function computeProjectProgress(deliverables: ProjectDeliverable[], fallback = 0): number {
-  if (deliverables.length === 0) return clampProgress(fallback);
+function computeProjectProgress(deliverables: ProjectDeliverable[]): number {
+  if (deliverables.length === 0) return 0;
   const approved = deliverables.filter((d) => d.status === 'Approved').length;
   return Math.round((approved / deliverables.length) * 100);
 }
 
 function computeProjectHealth(project: Pick<Project, 'due_date' | 'progress' | 'milestones' | 'deliverables'>): ProjectHealth {
-  const hasReviewWork = project.deliverables.some((d) => d.status === 'Submitted' || d.status === 'Revision requested');
   const overdueMilestone = project.milestones.some((m) => m.status !== 'Completed' && isPastDate(m.target_date));
+  const overdueDeliverable = project.deliverables.some((d) => d.status !== 'Approved' && d.due_date && isPastDate(d.due_date));
   const projectOverdue = project.progress < 100 && isPastDate(project.due_date);
-  if (projectOverdue || overdueMilestone) return 'Delayed';
-  if (hasReviewWork) return 'At Risk';
+  if (projectOverdue || overdueMilestone || overdueDeliverable) return 'Delayed';
+
+  const approachingMilestone = project.milestones.some((m) =>
+    m.status !== 'Completed'
+    && isWithinDays(m.target_date, 3)
+  );
+  const approachingDeliverable = project.deliverables.some((d) =>
+    d.status !== 'Approved'
+    && d.due_date
+    && isWithinDays(d.due_date, 3)
+  );
+  const hasReviewWork = project.deliverables.some((d) =>
+    d.status === 'Submitted' || d.status === 'Revision requested'
+  );
+  if (approachingMilestone || approachingDeliverable || hasReviewWork) return 'At Risk';
   return 'On Track';
 }
 
@@ -812,7 +1120,7 @@ function normalizeProject(raw: Partial<Project> & Pick<Project, 'id' | 'workspac
   // Keep existing records intact; do not fabricate deliverables. Progress/health are derived only when deliverables exist.
   const normalizedDeliverables = deliverables.filter((d) => milestoneIds.has(d.milestone_id));
   const memberProgress = computeMemberProgress(normalizedDeliverables, assignedMembers);
-  const progress = normalizedDeliverables.length > 0 ? computeProjectProgress(normalizedDeliverables, base.progress) : clampProgress(base.progress);
+  const progress = normalizedDeliverables.length > 0 ? computeProjectProgress(normalizedDeliverables) : 0;
   const health = computeProjectHealth({ due_date: base.due_date, progress, milestones, deliverables: normalizedDeliverables });
 
   return {
@@ -918,6 +1226,160 @@ function mapSupabaseProjectRow(row: {
   });
 }
 
+async function hydrateSupabaseProjects(
+  rows: Array<{
+    id: string;
+    workspace_id: string;
+    name: string;
+    client_name: string;
+    description: string;
+    status: ProjectStatus;
+    progress: number;
+    start_date?: string;
+    due_date: string;
+    assigned_to: string | null;
+    is_active?: boolean;
+    created_at: string;
+    updated_at: string;
+    profiles?: Pick<Profile, 'full_name'> | Array<Pick<Profile, 'full_name'>> | null;
+  }>
+): Promise<Project[]> {
+  if (rows.length === 0) return [];
+
+  const supabase = getSupabaseClient();
+  const projectIds = rows.map((row) => row.id);
+  const [
+    assignmentsResult,
+    milestonesResult,
+    deliverablesResult,
+    blockersResult,
+    filesResult,
+    linksResult,
+    activityResult,
+  ] = await Promise.all([
+    supabase
+      .from('project_assignments')
+      .select('project_id, user_id, assigned_at, profiles(id, full_name, email, role, job_title)')
+      .in('project_id', projectIds),
+    supabase
+      .from('project_milestones')
+      .select('id, project_id, name, description, target_date, status, created_at, updated_at')
+      .in('project_id', projectIds),
+    supabase
+      .from('project_deliverables')
+      .select('id, project_id, milestone_id, title, description, assignee_user_id, due_date, status, created_at, updated_at, profiles:assignee_user_id(full_name)')
+      .in('project_id', projectIds),
+    supabase
+      .from('project_blockers')
+      .select('id, project_id, deliverable_id, title, description, reported_by_user_id, reported_by_name, status, created_at, resolved_at, resolved_by_name')
+      .in('project_id', projectIds),
+    supabase
+      .from('project_files')
+      .select('id, project_id, name, file_type, size_label, url, uploaded_at, uploaded_by')
+      .in('project_id', projectIds),
+    supabase
+      .from('project_links')
+      .select('id, project_id, title, url, category, added_at, added_by')
+      .in('project_id', projectIds),
+    supabase
+      .from('project_activity')
+      .select('id, project_id, actor_name, type, message, created_at')
+      .in('project_id', projectIds)
+      .order('created_at', { ascending: false }),
+  ]);
+  const queryError = [
+    assignmentsResult.error,
+    milestonesResult.error,
+    deliverablesResult.error,
+    blockersResult.error,
+    filesResult.error,
+    linksResult.error,
+    activityResult.error,
+  ].find(Boolean);
+  if (queryError) throw new ProjectError('Unable to load project progress and shared details.');
+
+  const deliverableIds = (deliverablesResult.data ?? []).map((deliverable) => deliverable.id);
+  const [submissionsResult, reviewsResult] = deliverableIds.length
+    ? await Promise.all([
+        supabase
+          .from('deliverable_submissions')
+          .select('id, deliverable_id, type, name, url, note, submitted_by_user_id, submitted_by_name, submitted_at')
+          .in('deliverable_id', deliverableIds)
+          .order('submitted_at', { ascending: false }),
+        supabase
+          .from('deliverable_reviews')
+          .select('id, deliverable_id, decision, comment, reviewer_user_id, reviewer_name, created_at')
+          .in('deliverable_id', deliverableIds)
+          .order('created_at', { ascending: false }),
+      ])
+    : [{ data: [], error: null }, { data: [], error: null }];
+
+  if (submissionsResult.error || reviewsResult.error) {
+    throw new ProjectError('Unable to load deliverable submissions and reviews.');
+  }
+
+  return rows.map((row) => {
+    const assignedMembers = (assignmentsResult.data ?? [])
+      .filter((assignment) => assignment.project_id === row.id)
+      .map((assignment) => {
+        const profile = Array.isArray(assignment.profiles)
+          ? assignment.profiles[0]
+          : assignment.profiles;
+        if (!profile) return null;
+        return {
+          user_id: assignment.user_id,
+          full_name: profile.full_name,
+          email: profile.email,
+          role: profile.role === 'owner' ? 'Owner' as const : 'Member' as const,
+          assigned_at: assignment.assigned_at,
+        };
+      })
+      .filter((member): member is ProjectAssignedMember => Boolean(member));
+
+    const milestones = (milestonesResult.data ?? []).filter((item) => item.project_id === row.id);
+    const deliverables = (deliverablesResult.data ?? [])
+      .filter((item) => item.project_id === row.id)
+      .map((item) => {
+        const profile = Array.isArray(item.profiles) ? item.profiles[0] : item.profiles;
+        const submissions = (submissionsResult.data ?? []).filter(
+          (submission) => submission.deliverable_id === item.id
+        );
+        const reviews = (reviewsResult.data ?? []).filter(
+          (review) => review.deliverable_id === item.id
+        );
+        return {
+          ...item,
+          assignee_name: profile?.full_name ?? 'Workspace Member',
+          submissions,
+          review_history: reviews,
+          latest_submission: submissions[0] ?? null,
+          latest_review: reviews[0] ?? null,
+        };
+      });
+
+    return normalizeProject({
+      ...mapSupabaseProjectRow(row),
+      start_date: row.start_date ?? row.created_at.slice(0, 10),
+      is_active: row.is_active !== false,
+      assigned_members: assignedMembers,
+      milestones,
+      deliverables,
+      blockers: (blockersResult.data ?? []).filter((item) => item.project_id === row.id),
+      files: (filesResult.data ?? []).filter((item) => item.project_id === row.id),
+      links: (linksResult.data ?? []).filter((item) => item.project_id === row.id),
+      activity: (activityResult.data ?? [])
+        .filter((item) => item.project_id === row.id)
+        .map((item) => ({
+          id: item.id,
+          type: item.type as ProjectActivityType,
+          message: item.message,
+          actor_name: item.actor_name,
+          created_at: item.created_at,
+        })),
+    });
+  });
+}
+
 /**
  * Lists workspace members available for project assignment.
  */
@@ -933,7 +1395,7 @@ export async function listWorkspaceAssignees(
   const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from('workspace_members')
-    .select('user_id, role, profiles ( id, full_name, email )')
+    .select('user_id, profiles ( id, full_name, email, role, job_title )')
     .eq('workspace_id', workspaceId);
 
   if (error) {
@@ -948,7 +1410,8 @@ export async function listWorkspaceAssignees(
         id: profile.id,
         full_name: profile.full_name,
         email: profile.email,
-        role: row.role === 'Owner' ? 'Owner' : 'Member',
+        role: profile.role === 'owner' ? 'Owner' : 'Member',
+        job_title: profile.job_title ?? undefined,
       } as WorkspaceAssignee;
     })
     .filter((item): item is WorkspaceAssignee => Boolean(item));
@@ -966,7 +1429,7 @@ export async function listWorkspaceProjects(workspaceId: string): Promise<Projec
   const { data, error } = await supabase
     .from('projects')
     .select(
-      'id, workspace_id, name, client_name, description, status, progress, due_date, assigned_to, created_at, updated_at, profiles:assigned_to ( full_name )'
+      'id, workspace_id, name, client_name, description, status, progress, start_date, due_date, assigned_to, is_active, created_at, updated_at, profiles:assigned_to ( full_name )'
     )
     .eq('workspace_id', workspaceId)
     .order('updated_at', { ascending: false });
@@ -975,7 +1438,7 @@ export async function listWorkspaceProjects(workspaceId: string): Promise<Projec
     throw new ProjectError('Failed to load workspace projects.');
   }
 
-  return (data ?? []).map(mapSupabaseProjectRow);
+  return hydrateSupabaseProjects(data ?? []);
 }
 
 /**
@@ -998,7 +1461,7 @@ export async function getProjectById(
   const { data, error } = await supabase
     .from('projects')
     .select(
-      'id, workspace_id, name, client_name, description, status, progress, due_date, assigned_to, created_at, updated_at, profiles:assigned_to ( full_name )'
+      'id, workspace_id, name, client_name, description, status, progress, start_date, due_date, assigned_to, is_active, created_at, updated_at, profiles:assigned_to ( full_name )'
     )
     .eq('workspace_id', workspaceId)
     .eq('id', projectId)
@@ -1008,7 +1471,9 @@ export async function getProjectById(
     throw new ProjectError('Unable to load project details.');
   }
 
-  return data ? mapSupabaseProjectRow(data) : null;
+  if (!data) return null;
+  const [project] = await hydrateSupabaseProjects([data]);
+  return project ?? null;
 }
 
 /**
@@ -1025,19 +1490,19 @@ export async function createProject(input: CreateProjectInput): Promise<Project>
     throw new ProjectError('Project name, client name, and due date are required.');
   }
 
-  const normalizedProgress = clampProgress(input.progress);
+  const normalizedProgress = 0;
   const nowIso = new Date().toISOString();
   const startDate = input.start_date || nowIso.slice(0, 10);
+  const memberIds =
+    input.assigned_member_ids !== undefined
+      ? input.assigned_member_ids
+      : input.assigned_to
+        ? [input.assigned_to]
+        : [];
 
   if (!isSupabaseConfigured()) {
     const projects = readPreviewProjects();
     const catalog = getPreviewAssigneeCatalog();
-    const memberIds =
-      input.assigned_member_ids !== undefined
-        ? input.assigned_member_ids
-        : input.assigned_to
-          ? [input.assigned_to]
-          : [];
     const assignedMembers = resolveAssignedMembersFromIds(memberIds, [], catalog);
     const actorName = input.actorName || 'Alex Morgan';
 
@@ -1093,8 +1558,10 @@ export async function createProject(input: CreateProjectInput): Promise<Project>
       description: input.description.trim(),
       status: input.status,
       progress: normalizedProgress,
+      start_date: startDate,
       due_date: input.due_date,
-      assigned_to: input.assigned_to || null,
+      assigned_to: memberIds[0] ?? null,
+      is_active: true,
     })
     .select(
       'id, workspace_id, name, client_name, description, status, progress, due_date, assigned_to, created_at, updated_at, profiles:assigned_to ( full_name )'
@@ -1105,44 +1572,35 @@ export async function createProject(input: CreateProjectInput): Promise<Project>
     throw new ProjectError(error?.message || 'Unable to create project.');
   }
 
-  return mapSupabaseProjectRow(data);
+  if (memberIds.length > 0) {
+    const { error: assignmentError } = await supabase.from('project_assignments').insert(
+      memberIds.map((userId) => ({ project_id: data.id, user_id: userId }))
+    );
+    if (assignmentError) {
+      const { error: rollbackError } = await supabase.from('projects').delete().eq('id', data.id);
+      if (rollbackError) {
+        throw new ProjectError('Project was created, but team assignment failed and cleanup was unsuccessful.');
+      }
+      throw new ProjectError('Unable to assign team members to the new project.');
+    }
+  }
+  return getPersistedProjectOrThrow(input.workspaceId, data.id);
 }
 
 /**
  * Updates a project according to role permissions:
  * - Owners can edit all fields on any workspace project.
- * - Team Members can update status, progress, and description only on assigned projects.
+ * - Team Members cannot edit project-level fields.
  */
 export async function updateProject(input: UpdateProjectInput): Promise<Project> {
+  const isOwner = input.actorRole === 'Owner';
+  if (!isOwner) {
+    throw new ProjectError('Team Members can only update their own assigned deliverables.');
+  }
+
   const existing = await getProjectById(input.workspaceId, input.projectId);
   if (!existing) {
     throw new ProjectError('Project not found in this workspace.');
-  }
-
-  const isOwner = input.actorRole === 'Owner';
-  const isAssignedMember =
-    existing.assigned_to === input.actorUserId ||
-    existing.assigned_members.some((m) => m.user_id === input.actorUserId);
-
-  if (!isOwner && !isAssignedMember) {
-    throw new ProjectError('You do not have permission to update this project.');
-  }
-
-  if (!isOwner) {
-    const attemptedOwnerOnlyField =
-      (input.name !== undefined && input.name.trim() !== existing.name) ||
-      (input.client_name !== undefined && input.client_name.trim() !== existing.client_name) ||
-      (input.start_date !== undefined && input.start_date !== existing.start_date) ||
-      (input.due_date !== undefined && input.due_date !== existing.due_date) ||
-      (input.assigned_to !== undefined && input.assigned_to !== existing.assigned_to) ||
-      input.assigned_member_ids !== undefined ||
-      input.is_active !== undefined;
-
-    if (attemptedOwnerOnlyField) {
-      throw new ProjectError(
-        'Team Members can only update status, progress, and description on assigned projects.'
-      );
-    }
   }
 
   const nextStatus = input.status ?? existing.status;
@@ -1150,6 +1608,13 @@ export async function updateProject(input: UpdateProjectInput): Promise<Project>
     input.progress !== undefined ? clampProgress(input.progress) : existing.progress;
   const nextDescription =
     input.description !== undefined ? input.description.trim() : existing.description;
+  const updatesAssignments =
+    input.assigned_member_ids !== undefined || input.assigned_to !== undefined;
+  const nextAssignedIds = input.assigned_member_ids !== undefined
+    ? [...new Set(input.assigned_member_ids)]
+    : input.assigned_to !== undefined
+      ? input.assigned_to ? [input.assigned_to] : []
+      : existing.assigned_members.map((member) => member.user_id);
 
   const ownerPayload = isOwner
     ? {
@@ -1162,7 +1627,7 @@ export async function updateProject(input: UpdateProjectInput): Promise<Project>
           input.start_date !== undefined ? input.start_date : existing.start_date,
         due_date: input.due_date !== undefined ? input.due_date : existing.due_date,
         assigned_to:
-          input.assigned_to !== undefined ? input.assigned_to : existing.assigned_to,
+          updatesAssignments ? nextAssignedIds[0] ?? null : existing.assigned_to,
         is_active:
           input.is_active !== undefined ? input.is_active : existing.is_active,
       }
@@ -1278,7 +1743,7 @@ export async function updateProject(input: UpdateProjectInput): Promise<Project>
       updated_at: nowIso,
     };
     // keep progress/health consistent for projects that already have deliverables
-    const recalcedProgress = computeProjectProgress(nextProjectBase.deliverables, nextProjectBase.progress);
+    const recalcedProgress = computeProjectProgress(nextProjectBase.deliverables);
     const recalcedMemberProgress = computeMemberProgress(nextProjectBase.deliverables, nextProjectBase.assigned_members);
     const updated: Project = {
       ...nextProjectBase,
@@ -1319,7 +1784,27 @@ export async function updateProject(input: UpdateProjectInput): Promise<Project>
     throw new ProjectError(error?.message || 'Unable to update project.');
   }
 
-  return mapSupabaseProjectRow(data);
+  if (updatesAssignments) {
+    const currentIds = existing.assigned_members.map((member) => member.user_id);
+    const idsToRemove = currentIds.filter((id) => !nextAssignedIds.includes(id));
+    for (const userId of idsToRemove) {
+      const { error: deleteError } = await supabase
+        .from('project_assignments')
+        .delete()
+        .eq('project_id', input.projectId)
+        .eq('user_id', userId);
+      if (deleteError) throw new ProjectError('Project details were saved, but a team member could not be unassigned.');
+    }
+
+    const idsToAdd = nextAssignedIds.filter((id) => !currentIds.includes(id));
+    if (idsToAdd.length > 0) {
+      const { error: insertError } = await supabase.from('project_assignments').insert(
+        idsToAdd.map((userId) => ({ project_id: input.projectId, user_id: userId }))
+      );
+      if (insertError) throw new ProjectError('Project details were saved, but the team assignment could not be updated.');
+    }
+  }
+  return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
 }
 
 /**
@@ -1442,6 +1927,21 @@ export async function addProjectFile(input: AddProjectFileInput): Promise<Projec
     throw new ProjectError('File name is required.');
   }
 
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const { error } = await getSupabaseClient().from('project_files').insert({
+      project_id: project.id,
+      name: trimmedName,
+      file_type: trimmedType.toUpperCase(),
+      size_label: input.size_label?.trim() || '1.0 MB',
+      url: input.url?.trim() || null,
+      uploaded_by: input.actorName,
+    });
+    if (error) throw new ProjectError('Unable to add the project file.');
+    await recordSupabaseActivity(project.id, null, input.actorName, 'resource_updated', `Uploaded file ${trimmedName}`);
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+  }
+
   const projects = readPreviewProjects();
   const existing = projects.find(
     (p) => p.id === input.projectId && p.workspace_id === input.workspaceId
@@ -1485,6 +1985,25 @@ export async function updateProjectFile(input: UpdateProjectFileInput): Promise<
   const trimmedName = input.name.trim();
   if (!trimmedName) {
     throw new ProjectError('File name is required.');
+  }
+
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const file = project.files.find((item) => item.id === input.fileId);
+    if (!file) throw new ProjectError('Project file not found.');
+    const { error } = await getSupabaseClient()
+      .from('project_files')
+      .update({
+        name: trimmedName,
+        file_type: input.file_type.trim().toUpperCase() || file.file_type,
+        size_label: input.size_label?.trim() || file.size_label || null,
+        url: input.url?.trim() || file.url || null,
+      })
+      .eq('project_id', project.id)
+      .eq('id', file.id);
+    if (error) throw new ProjectError('Unable to update the project file.');
+    await recordSupabaseActivity(project.id, null, input.actorName, 'resource_updated', `Updated file ${trimmedName}`);
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
   }
 
   const projects = readPreviewProjects();
@@ -1534,6 +2053,20 @@ export async function removeProjectFile(input: {
     throw new ProjectError('Only Workspace Owners can remove project files.');
   }
 
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const file = project.files.find((item) => item.id === input.fileId);
+    if (!file) throw new ProjectError('Project file not found.');
+    const { error } = await getSupabaseClient()
+      .from('project_files')
+      .delete()
+      .eq('project_id', project.id)
+      .eq('id', file.id);
+    if (error) throw new ProjectError('Unable to remove the project file.');
+    await recordSupabaseActivity(project.id, null, input.actorName, 'resource_updated', `Removed file ${file.name}`);
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+  }
+
   const projects = readPreviewProjects();
   const existing = projects.find(
     (p) => p.id === input.projectId && p.workspace_id === input.workspaceId
@@ -1577,6 +2110,20 @@ export async function addProjectLink(input: AddProjectLinkInput): Promise<Projec
   }
   if (!isValidHttpUrl(trimmedUrl)) {
     throw new ProjectError('Enter a valid URL starting with http:// or https://.');
+  }
+
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const { error } = await getSupabaseClient().from('project_links').insert({
+      project_id: project.id,
+      title: trimmedTitle,
+      url: trimmedUrl,
+      category: input.category?.trim() || 'Reference',
+      added_by: input.actorName,
+    });
+    if (error) throw new ProjectError('Unable to add the project link.');
+    await recordSupabaseActivity(project.id, null, input.actorName, 'resource_updated', `Added link ${trimmedTitle}`);
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
   }
 
   const projects = readPreviewProjects();
@@ -1627,6 +2174,24 @@ export async function updateProjectLink(input: UpdateProjectLinkInput): Promise<
     throw new ProjectError('Enter a valid URL starting with http:// or https://.');
   }
 
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const link = project.links.find((item) => item.id === input.linkId);
+    if (!link) throw new ProjectError('Project link not found.');
+    const { error } = await getSupabaseClient()
+      .from('project_links')
+      .update({
+        title: trimmedTitle,
+        url: trimmedUrl,
+        category: input.category?.trim() || link.category || null,
+      })
+      .eq('project_id', project.id)
+      .eq('id', link.id);
+    if (error) throw new ProjectError('Unable to update the project link.');
+    await recordSupabaseActivity(project.id, null, input.actorName, 'resource_updated', `Updated link ${trimmedTitle}`);
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+  }
+
   const projects = readPreviewProjects();
   const existing = projects.find(
     (p) => p.id === input.projectId && p.workspace_id === input.workspaceId
@@ -1673,6 +2238,20 @@ export async function removeProjectLink(input: {
     throw new ProjectError('Only Workspace Owners can remove project links.');
   }
 
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const link = project.links.find((item) => item.id === input.linkId);
+    if (!link) throw new ProjectError('Project link not found.');
+    const { error } = await getSupabaseClient()
+      .from('project_links')
+      .delete()
+      .eq('project_id', project.id)
+      .eq('id', link.id);
+    if (error) throw new ProjectError('Unable to remove the project link.');
+    await recordSupabaseActivity(project.id, null, input.actorName, 'resource_updated', `Removed link ${link.title}`);
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+  }
+
   const projects = readPreviewProjects();
   const existing = projects.find(
     (p) => p.id === input.projectId && p.workspace_id === input.workspaceId
@@ -1703,12 +2282,6 @@ export async function removeProjectLink(input: {
 }
 
 
-function ensurePreviewModeForProgress(action: string): void {
-  if (isSupabaseConfigured()) {
-    throw new ProjectError(`${action} is available in local preview mode only in this frontend V1 build.`);
-  }
-}
-
 function getProjectOrThrow(projects: Project[], workspaceId: string, projectId: string): Project {
   const existing = projects.find((p) => p.id === projectId && p.workspace_id === workspaceId);
   if (!existing) throw new ProjectError('Project not found in this workspace.');
@@ -1717,7 +2290,7 @@ function getProjectOrThrow(projects: Project[], workspaceId: string, projectId: 
 
 function recalcProject(project: Project): Project {
   const member_progress = computeMemberProgress(project.deliverables, project.assigned_members);
-  const progress = computeProjectProgress(project.deliverables, project.progress);
+  const progress = computeProjectProgress(project.deliverables);
   const health = computeProjectHealth({ due_date: project.due_date, progress, milestones: project.milestones, deliverables: project.deliverables });
   let status = project.status;
   if (project.deliverables.length > 0) {
@@ -1745,12 +2318,50 @@ function findAssigneeName(project: Project, userId: string): string {
     ?? 'Workspace Member';
 }
 
+async function recordSupabaseActivity(
+  projectId: string,
+  actorUserId: string | null,
+  actorName: string,
+  type: ProjectActivityType,
+  message: string
+): Promise<void> {
+  const { error } = await getSupabaseClient().from('project_activity').insert({
+    project_id: projectId,
+    actor_user_id: actorUserId,
+    actor_name: actorName,
+    type,
+    message,
+  });
+  if (error) throw new ProjectError('Unable to save the project activity update.');
+}
+
+async function getPersistedProjectOrThrow(
+  workspaceId: string,
+  projectId: string
+): Promise<Project> {
+  const project = await getProjectById(workspaceId, projectId);
+  if (!project) throw new ProjectError('Project not found in this workspace.');
+  return project;
+}
+
 export async function createProjectMilestone(input: CreateMilestoneInput): Promise<Project> {
   assertOwner(input.actorRole, 'create milestones');
-  ensurePreviewModeForProgress('Milestone creation');
   const name = input.name.trim();
   if (!name) throw new ProjectError('Milestone name is required.');
   if (!input.target_date) throw new ProjectError('Milestone target date is required.');
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const { error } = await getSupabaseClient().from('project_milestones').insert({
+      project_id: project.id,
+      name,
+      description: input.description.trim(),
+      target_date: input.target_date,
+      status: input.status ?? 'Not started',
+    });
+    if (error) throw new ProjectError('Unable to create the project milestone.');
+    await recordSupabaseActivity(project.id, input.actorUserId, input.actorName, 'milestone_created', `Created milestone "${name}"`);
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+  }
   const projects = readPreviewProjects();
   const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
   const nowIso = new Date().toISOString();
@@ -1761,7 +2372,27 @@ export async function createProjectMilestone(input: CreateMilestoneInput): Promi
 
 export async function updateProjectMilestone(input: UpdateMilestoneInput): Promise<Project> {
   assertOwner(input.actorRole, 'update milestones');
-  ensurePreviewModeForProgress('Milestone updates');
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const milestone = project.milestones.find((item) => item.id === input.milestoneId);
+    if (!milestone) throw new ProjectError('Milestone not found.');
+    const name = input.name !== undefined ? input.name.trim() : milestone.name;
+    if (!name) throw new ProjectError('Milestone name is required.');
+    const { error } = await getSupabaseClient()
+      .from('project_milestones')
+      .update({
+        name,
+        description: input.description !== undefined ? input.description.trim() : milestone.description,
+        target_date: input.target_date ?? milestone.target_date,
+        status: input.status ?? milestone.status,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('project_id', project.id)
+      .eq('id', milestone.id);
+    if (error) throw new ProjectError('Unable to update the project milestone.');
+    await recordSupabaseActivity(project.id, input.actorUserId, input.actorName, 'milestone_updated', `Updated milestone "${name}"`);
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+  }
   const projects = readPreviewProjects();
   const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
   const target = existing.milestones.find((m) => m.id === input.milestoneId);
@@ -1776,7 +2407,19 @@ export async function updateProjectMilestone(input: UpdateMilestoneInput): Promi
 
 export async function deleteProjectMilestone(input: DeleteMilestoneInput): Promise<Project> {
   assertOwner(input.actorRole, 'delete milestones');
-  ensurePreviewModeForProgress('Milestone deletion');
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const milestone = project.milestones.find((item) => item.id === input.milestoneId);
+    if (!milestone) throw new ProjectError('Milestone not found.');
+    const { error } = await getSupabaseClient()
+      .from('project_milestones')
+      .delete()
+      .eq('project_id', project.id)
+      .eq('id', milestone.id);
+    if (error) throw new ProjectError('Unable to delete the project milestone.');
+    await recordSupabaseActivity(project.id, input.actorUserId, input.actorName, 'milestone_deleted', `Deleted milestone "${milestone.name}" and its deliverables`);
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+  }
   const projects = readPreviewProjects();
   const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
   const target = existing.milestones.find((m) => m.id === input.milestoneId);
@@ -1788,9 +2431,29 @@ export async function deleteProjectMilestone(input: DeleteMilestoneInput): Promi
 
 export async function createProjectDeliverable(input: CreateDeliverableInput): Promise<Project> {
   assertOwner(input.actorRole, 'create deliverables');
-  ensurePreviewModeForProgress('Deliverable creation');
   const title = input.title.trim();
   if (!title) throw new ProjectError('Deliverable title is required.');
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const milestone = project.milestones.find((item) => item.id === input.milestoneId);
+    if (!milestone) throw new ProjectError('Select a valid milestone.');
+    const assignee = project.assigned_members.find(
+      (member) => member.user_id === input.assignee_user_id
+    );
+    if (!assignee) throw new ProjectError('Deliverable assignee must be assigned to the project.');
+    const { error } = await getSupabaseClient().from('project_deliverables').insert({
+      project_id: project.id,
+      milestone_id: milestone.id,
+      title,
+      description: input.description.trim(),
+      assignee_user_id: assignee.user_id,
+      due_date: input.due_date || null,
+    });
+    if (error) throw new ProjectError('Unable to create the project deliverable.');
+    await recordSupabaseActivity(project.id, input.actorUserId, input.actorName, 'deliverable_created', `Created deliverable "${title}" in ${milestone.name}`);
+    await recordSupabaseActivity(project.id, input.actorUserId, input.actorName, 'deliverable_assigned', `Assigned "${title}" to ${assignee.full_name}`);
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+  }
   const projects = readPreviewProjects();
   const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
   const milestone = existing.milestones.find((m) => m.id === input.milestoneId);
@@ -1804,7 +2467,38 @@ export async function createProjectDeliverable(input: CreateDeliverableInput): P
 
 export async function updateProjectDeliverable(input: UpdateDeliverableInput): Promise<Project> {
   assertOwner(input.actorRole, 'update deliverables');
-  ensurePreviewModeForProgress('Deliverable updates');
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const deliverable = project.deliverables.find((item) => item.id === input.deliverableId);
+    if (!deliverable) throw new ProjectError('Deliverable not found.');
+    const milestoneId = input.milestoneId ?? deliverable.milestone_id;
+    if (!project.milestones.some((item) => item.id === milestoneId)) {
+      throw new ProjectError('Select a valid milestone.');
+    }
+    const assigneeId = input.assignee_user_id ?? deliverable.assignee_user_id;
+    const assignee = project.assigned_members.find((member) => member.user_id === assigneeId);
+    if (!assignee) throw new ProjectError('Deliverable assignee must be assigned to the project.');
+    const title = input.title !== undefined ? input.title.trim() : deliverable.title;
+    if (!title) throw new ProjectError('Deliverable title is required.');
+    const { error } = await getSupabaseClient()
+      .from('project_deliverables')
+      .update({
+        milestone_id: milestoneId,
+        title,
+        description: input.description !== undefined ? input.description.trim() : deliverable.description,
+        assignee_user_id: assigneeId,
+        due_date: input.due_date !== undefined ? input.due_date || null : deliverable.due_date ?? null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('project_id', project.id)
+      .eq('id', deliverable.id);
+    if (error) throw new ProjectError('Unable to update the project deliverable.');
+    await recordSupabaseActivity(project.id, input.actorUserId, input.actorName, 'deliverable_updated', `Updated deliverable "${title}"`);
+    if (assigneeId !== deliverable.assignee_user_id) {
+      await recordSupabaseActivity(project.id, input.actorUserId, input.actorName, 'deliverable_assigned', `Assigned "${title}" to ${assignee.full_name}`);
+    }
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+  }
   const projects = readPreviewProjects();
   const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
   const target = existing.deliverables.find((d) => d.id === input.deliverableId);
@@ -1823,16 +2517,49 @@ export async function updateProjectDeliverable(input: UpdateDeliverableInput): P
 }
 
 export async function updateDeliverableStatus(input: UpdateDeliverableStatusInput): Promise<Project> {
-  ensurePreviewModeForProgress('Deliverable status updates');
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const deliverable = project.deliverables.find((item) => item.id === input.deliverableId);
+    if (!deliverable) throw new ProjectError('Deliverable not found.');
+    const isOwner = input.actorRole === 'Owner';
+    const isAssignedMember = deliverable.assignee_user_id === input.actorUserId
+      && project.assigned_members.some((member) => member.user_id === input.actorUserId);
+    if (!isOwner && !isAssignedMember) {
+      throw new ProjectError('You can only update your own deliverables.');
+    }
+    if (!isOwner && !['Not started', 'In progress'].includes(input.status)) {
+      throw new ProjectError('Team Members must submit work for owner review.');
+    }
+    if (!isOwner && ['Submitted', 'Approved'].includes(deliverable.status)) {
+      throw new ProjectError('Submitted or approved work cannot be changed by a Team Member.');
+    }
+    if (isOwner && ['Approved', 'Revision requested'].includes(input.status)) {
+      throw new ProjectError('Use the review action to approve or request revision.');
+    }
+    const { error } = await getSupabaseClient()
+      .from('project_deliverables')
+      .update({ status: input.status, updated_at: new Date().toISOString() })
+      .eq('project_id', project.id)
+      .eq('id', deliverable.id);
+    if (error) throw new ProjectError('Unable to update deliverable progress.');
+    await recordSupabaseActivity(project.id, input.actorUserId, input.actorName, 'deliverable_status_updated', `Updated "${deliverable.title}" status to ${input.status}`);
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+  }
   const projects = readPreviewProjects();
   const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
   const target = existing.deliverables.find((d) => d.id === input.deliverableId);
   if (!target) throw new ProjectError('Deliverable not found.');
   const isOwner = input.actorRole === 'Owner';
-  const isAssignedMember = input.actorUserId === target.assignee_user_id;
+  const isAssignedMember =
+    input.actorUserId === target.assignee_user_id &&
+    (existing.assigned_to === input.actorUserId ||
+      existing.assigned_members.some((member) => member.user_id === input.actorUserId));
   if (!isOwner && !isAssignedMember) throw new ProjectError('You can only update your own deliverables.');
   const allowedForMember: DeliverableStatus[] = ['Not started', 'In progress'];
   if (!isOwner && !allowedForMember.includes(input.status)) throw new ProjectError('Team Members can set deliverable status to Not started or In progress. Use Submit for review.');
+  if (!isOwner && (target.status === 'Submitted' || target.status === 'Approved')) {
+    throw new ProjectError('Submitted or approved work cannot be changed by a Team Member.');
+  }
   if (isOwner && (input.status === 'Approved' || input.status === 'Revision requested')) throw new ProjectError('Use the review action to approve or request revision.');
   const nowIso = new Date().toISOString();
   const next: ProjectDeliverable = { ...target, status: input.status, updated_at: nowIso };
@@ -1841,14 +2568,58 @@ export async function updateDeliverableStatus(input: UpdateDeliverableStatusInpu
 }
 
 export async function submitDeliverable(input: SubmitDeliverableInput): Promise<Project> {
-  ensurePreviewModeForProgress('Deliverable submissions');
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const deliverable = project.deliverables.find((item) => item.id === input.deliverableId);
+    if (!deliverable) throw new ProjectError('Deliverable not found.');
+    const isOwner = input.actorRole === 'Owner';
+    const isAssignedMember = deliverable.assignee_user_id === input.actorUserId
+      && project.assigned_members.some((member) => member.user_id === input.actorUserId);
+    if (!isOwner && !isAssignedMember) throw new ProjectError('You can only submit your own deliverables.');
+    if (!isOwner && ['Submitted', 'Approved'].includes(deliverable.status)) {
+      throw new ProjectError('You can only submit work that is not already awaiting review or approved.');
+    }
+    const name = input.name.trim();
+    if (!name) throw new ProjectError('Submission name is required.');
+    const url = input.url?.trim();
+    if (input.submissionType === 'link' && (!url || !isValidHttpUrl(url))) {
+      throw new ProjectError('A valid submission link (http/https) is required.');
+    }
+    const nowIso = new Date().toISOString();
+    const supabase = getSupabaseClient();
+    const { error: submissionError } = await supabase.from('deliverable_submissions').insert({
+      deliverable_id: deliverable.id,
+      type: input.submissionType,
+      name,
+      url: url || null,
+      note: input.note?.trim() || null,
+      submitted_by_user_id: input.actorUserId,
+      submitted_by_name: input.actorName,
+      submitted_at: nowIso,
+    });
+    if (submissionError) throw new ProjectError('Unable to submit deliverable work.');
+    const { error: statusError } = await supabase
+      .from('project_deliverables')
+      .update({ status: 'Submitted', updated_at: nowIso })
+      .eq('project_id', project.id)
+      .eq('id', deliverable.id);
+    if (statusError) throw new ProjectError('Submission was saved, but the deliverable could not be marked submitted.');
+    await recordSupabaseActivity(project.id, input.actorUserId, input.actorName, 'deliverable_submitted', `Submitted "${deliverable.title}" (${input.submissionType})`);
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+  }
   const projects = readPreviewProjects();
   const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
   const target = existing.deliverables.find((d) => d.id === input.deliverableId);
   if (!target) throw new ProjectError('Deliverable not found.');
   const isOwner = input.actorRole === 'Owner';
-  const isAssignedMember = input.actorUserId === target.assignee_user_id;
+  const isAssignedMember =
+    input.actorUserId === target.assignee_user_id &&
+    (existing.assigned_to === input.actorUserId ||
+      existing.assigned_members.some((member) => member.user_id === input.actorUserId));
   if (!isOwner && !isAssignedMember) throw new ProjectError('You can only submit your own deliverables.');
+  if (!isOwner && (target.status === 'Submitted' || target.status === 'Approved')) {
+    throw new ProjectError('You can only submit work that is not already awaiting review or approved.');
+  }
   const name = input.name.trim();
   if (!name) throw new ProjectError('Submission name is required.');
   const url = input.url?.trim();
@@ -1864,20 +2635,177 @@ export async function submitDeliverable(input: SubmitDeliverableInput): Promise<
 
 export async function reviewDeliverable(input: ReviewDeliverableInput): Promise<Project> {
   assertOwner(input.actorRole, 'review deliverables');
-  ensurePreviewModeForProgress('Deliverable reviews');
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const deliverable = project.deliverables.find((item) => item.id === input.deliverableId);
+    if (!deliverable) throw new ProjectError('Deliverable not found.');
+    if (deliverable.status !== 'Submitted') {
+      throw new ProjectError('Only submitted deliverables can be approved or returned for revision.');
+    }
+    const comment = input.comment.trim();
+    if (input.decision === 'Revision requested' && !comment) {
+      throw new ProjectError('A comment is required when requesting revision.');
+    }
+    const supabase = getSupabaseClient();
+    const { error: reviewError } = await supabase.from('deliverable_reviews').insert({
+      deliverable_id: deliverable.id,
+      decision: input.decision,
+      comment,
+      reviewer_user_id: input.actorUserId,
+      reviewer_name: input.actorName,
+    });
+    if (reviewError) throw new ProjectError('Unable to save the deliverable review.');
+    const status = input.decision === 'Approved' ? 'Approved' : 'Revision requested';
+    const { error: statusError } = await supabase
+      .from('project_deliverables')
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq('project_id', project.id)
+      .eq('id', deliverable.id);
+    if (statusError) throw new ProjectError('Review was saved, but the deliverable status could not be updated.');
+    const activityType: ProjectActivityType = input.decision === 'Approved'
+      ? 'deliverable_approved'
+      : 'deliverable_revision_requested';
+    const message = input.decision === 'Approved'
+      ? `Approved "${deliverable.title}"`
+      : `Requested revision for "${deliverable.title}"`;
+    await recordSupabaseActivity(project.id, input.actorUserId, input.actorName, activityType, message);
+    if (comment) {
+      await recordSupabaseActivity(project.id, input.actorUserId, input.actorName, 'review_comment', `Comment on "${deliverable.title}": ${comment}`);
+    }
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+  }
   const projects = readPreviewProjects();
   const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
   const target = existing.deliverables.find((d) => d.id === input.deliverableId);
   if (!target) throw new ProjectError('Deliverable not found.');
+  if (target.status !== 'Submitted') {
+    throw new ProjectError('Only submitted deliverables can be approved or returned for revision.');
+  }
   const comment = input.comment.trim();
   if (input.decision === 'Revision requested' && !comment) throw new ProjectError('A comment is required when requesting revision.');
-  if (input.decision === 'Approved' && target.status !== 'Submitted' && target.status !== 'Approved') throw new ProjectError('Only submitted deliverables can be approved.');
   const nowIso = new Date().toISOString();
   const review: DeliverableReviewRecord = { id: createId('rev'), deliverable_id: target.id, decision: input.decision, comment, reviewer_user_id: input.actorUserId, reviewer_name: input.actorName, created_at: nowIso };
   const next: ProjectDeliverable = { ...target, status: input.decision === 'Approved' ? 'Approved' : 'Revision requested', review_history: [review, ...target.review_history], latest_review: review, updated_at: nowIso };
   const type: ProjectActivityType = input.decision === 'Approved' ? 'deliverable_approved' : 'deliverable_revision_requested';
   const message = input.decision === 'Approved' ? `Approved "${target.title}"` : `Requested revision for "${target.title}"`;
   const updated: Project = { ...existing, deliverables: existing.deliverables.map((d) => (d.id === target.id ? next : d)), activity: [createActivity(type, message, input.actorName, nowIso), ...(comment ? [createActivity('review_comment', `Comment on "${target.title}": ${comment}`, input.actorName, nowIso)] : []), ...existing.activity] };
+  return persistUpdatedProject(projects, updated);
+}
+
+export async function createProjectBlocker(input: CreateProjectBlockerInput): Promise<Project> {
+  const title = input.title.trim();
+  const description = input.description.trim();
+  if (!title) throw new ProjectError('Blocker title is required.');
+  if (!description) throw new ProjectError('Blocker description is required.');
+
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const isOwner = input.actorRole === 'Owner';
+    const isAssignedMember = project.assigned_members.some(
+      (member) => member.user_id === input.actorUserId
+    );
+    if (!isOwner && !isAssignedMember) {
+      throw new ProjectError('Only members assigned to this project can report blockers.');
+    }
+    if (input.deliverableId) {
+      const deliverable = project.deliverables.find((item) => item.id === input.deliverableId);
+      if (!deliverable) throw new ProjectError('Select a valid project deliverable.');
+      if (!isOwner && deliverable.assignee_user_id !== input.actorUserId) {
+        throw new ProjectError('You can only link a blocker to your own deliverables.');
+      }
+    }
+    const { error } = await getSupabaseClient().from('project_blockers').insert({
+      project_id: project.id,
+      deliverable_id: input.deliverableId || null,
+      title,
+      description,
+      reported_by_user_id: input.actorUserId,
+      reported_by_name: input.actorName,
+      status: 'Open',
+    });
+    if (error) throw new ProjectError('Unable to report the project blocker.');
+    await recordSupabaseActivity(project.id, input.actorUserId, input.actorName, 'blocker_reported', `Reported blocker "${title}"`);
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+  }
+
+  const projects = readPreviewProjects();
+  const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
+  const isOwner = input.actorRole === 'Owner';
+  const isAssignedMember =
+    existing.assigned_to === input.actorUserId ||
+    existing.assigned_members.some((member) => member.user_id === input.actorUserId);
+  if (!isOwner && !isAssignedMember) {
+    throw new ProjectError('Only members assigned to this project can report blockers.');
+  }
+
+  if (input.deliverableId) {
+    const deliverable = existing.deliverables.find((item) => item.id === input.deliverableId);
+    if (!deliverable) throw new ProjectError('Select a valid project deliverable.');
+    if (!isOwner && deliverable.assignee_user_id !== input.actorUserId) {
+      throw new ProjectError('You can only link a blocker to your own deliverables.');
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const blocker: ProjectBlocker = {
+    id: createId('blk'),
+    project_id: existing.id,
+    deliverable_id: input.deliverableId || undefined,
+    title,
+    description,
+    reported_by_user_id: input.actorUserId,
+    reported_by_name: input.actorName,
+    status: 'Open',
+    created_at: nowIso,
+  };
+  const updated: Project = {
+    ...existing,
+    blockers: [blocker, ...existing.blockers],
+    activity: [
+      createActivity('blocker_reported', `Reported blocker "${title}"`, input.actorName, nowIso),
+      ...existing.activity,
+    ],
+  };
+  return persistUpdatedProject(projects, updated);
+}
+
+export async function resolveProjectBlocker(input: ResolveProjectBlockerInput): Promise<Project> {
+  assertOwner(input.actorRole, 'resolve project blockers');
+  if (isSupabaseConfigured()) {
+    const project = await getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+    const blocker = project.blockers.find((item) => item.id === input.blockerId);
+    if (!blocker) throw new ProjectError('Blocker not found.');
+    if (blocker.status === 'Resolved') return project;
+    const nowIso = new Date().toISOString();
+    const { error } = await getSupabaseClient()
+      .from('project_blockers')
+      .update({ status: 'Resolved', resolved_at: nowIso, resolved_by_name: input.actorName })
+      .eq('project_id', project.id)
+      .eq('id', blocker.id);
+    if (error) throw new ProjectError('Unable to resolve the project blocker.');
+    await recordSupabaseActivity(project.id, input.actorUserId, input.actorName, 'blocker_resolved', `Resolved blocker "${blocker.title}"`);
+    return getPersistedProjectOrThrow(input.workspaceId, input.projectId);
+  }
+
+  const projects = readPreviewProjects();
+  const existing = getProjectOrThrow(projects, input.workspaceId, input.projectId);
+  const target = existing.blockers.find((blocker) => blocker.id === input.blockerId);
+  if (!target) throw new ProjectError('Blocker not found.');
+  if (target.status === 'Resolved') return existing;
+
+  const nowIso = new Date().toISOString();
+  const updated: Project = {
+    ...existing,
+    blockers: existing.blockers.map((blocker) =>
+      blocker.id === target.id
+        ? { ...blocker, status: 'Resolved', resolved_at: nowIso, resolved_by_name: input.actorName }
+        : blocker
+    ),
+    activity: [
+      createActivity('blocker_resolved', `Resolved blocker "${target.title}"`, input.actorName, nowIso),
+      ...existing.activity,
+    ],
+  };
   return persistUpdatedProject(projects, updated);
 }
 /**

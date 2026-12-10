@@ -163,7 +163,7 @@ export async function listWorkspaceMembers(
   const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from('workspace_members')
-    .select('id, workspace_id, user_id, role, created_at, profiles ( id, full_name, email, created_at )')
+    .select('id, workspace_id, user_id, role, job_title, created_at, profiles ( id, full_name, email, role, created_at )')
     .eq('workspace_id', workspaceId)
     .order('created_at', { ascending: true });
 
@@ -179,8 +179,9 @@ export async function listWorkspaceMembers(
       id: row.id,
       workspace_id: row.workspace_id,
       user_id: row.user_id,
-      role: row.role === 'Owner' ? 'Owner' : 'Member',
+      role: profileRecord?.role === 'owner' ? 'Owner' : 'Member',
       status: 'Active',
+      job_title: row.job_title ?? undefined,
       created_at: row.created_at,
       profile: profileRecord,
     };

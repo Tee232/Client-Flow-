@@ -1,6 +1,8 @@
 import {
+  Bell,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   FolderKanban,
   LayoutDashboard,
   Palette,
@@ -10,6 +12,7 @@ import {
 } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { cn } from '../../lib/cn';
+import { useWorkspace } from '../../hooks/useWorkspace';
 import { BrandLogo } from '../auth/BrandLogo';
 import { ThemeSwitcher } from '../ui/ThemeSwitcher';
 
@@ -34,6 +37,15 @@ const FOUNDATION_NAV = [
   { to: '/design-system', label: 'Design System', icon: Palette },
 ];
 
+const MEMBER_PROJECTS_NAV = [
+  { to: '/projects', label: 'My Projects', icon: FolderKanban },
+];
+
+const MEMBER_DISABLED_NAV = [
+  { label: 'My Deliverables', icon: ClipboardCheck },
+  { label: 'Notifications', icon: Bell },
+];
+
 function getUserInitials(name: string): string {
   const parts = name.split(' ').filter(Boolean);
   if (parts.length === 0) return 'CF';
@@ -55,6 +67,9 @@ export function Sidebar({
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
+  const { role } = useWorkspace();
+  const isMember = role === 'Member';
+
   const renderNavLinks = (items: typeof PRIMARY_NAV, isCollapsed: boolean) => (
     <ul className="flex flex-col gap-1">
       {items.map((item) => {
@@ -155,16 +170,52 @@ export function Sidebar({
                 Workspace
               </p>
             )}
-            {renderNavLinks(PRIMARY_NAV, isCollapsed)}
+            {isMember ? (
+              <>
+                {renderNavLinks([PRIMARY_NAV[0]], isCollapsed)}
+                {renderNavLinks(MEMBER_PROJECTS_NAV, isCollapsed)}
+                <ul className="mt-1 flex flex-col gap-1">
+                  {MEMBER_DISABLED_NAV.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <li key={item.label}>
+                        <button
+                          type="button"
+                          disabled
+                          title={isCollapsed ? item.label : undefined}
+                          aria-label={isCollapsed ? item.label : undefined}
+                          className={cn(
+                            'flex h-10 w-full items-center gap-3 rounded-[var(--radius-control)] px-3 text-[14px] font-semibold',
+                            'cursor-not-allowed text-[var(--color-text-muted)] opacity-60',
+                            isCollapsed && 'justify-center px-0'
+                          )}
+                        >
+                          <Icon className="h-[19px] w-[19px] shrink-0" aria-hidden="true" />
+                          {!isCollapsed && <span className="truncate">{item.label}</span>}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {renderNavLinks(
+                  [{ to: '/account', label: 'Profile / Account Settings', icon: UserCircle }],
+                  isCollapsed
+                )}
+              </>
+            ) : (
+              <>
+                {renderNavLinks(PRIMARY_NAV, isCollapsed)}
 
-            <div className="my-4 border-t border-[var(--color-border)]" />
+                <div className="my-4 border-t border-[var(--color-border)]" />
 
-            {!isCollapsed && (
-              <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                Foundation
-              </p>
+                {!isCollapsed && (
+                  <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+                    Foundation
+                  </p>
+                )}
+                {renderNavLinks(FOUNDATION_NAV, isCollapsed)}
+              </>
             )}
-            {renderNavLinks(FOUNDATION_NAV, isCollapsed)}
           </nav>
         </div>
 

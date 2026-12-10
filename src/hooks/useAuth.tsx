@@ -4,14 +4,16 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import {
+  AuthError,
   changeAccountPassword as changePasswordService,
   getCurrentSession,
   requestPasswordReset as requestResetService,
-  signInWithPassword,
+  signIn,
   signOut as signOutService,
   subscribeToAuthChanges,
   updateAccountProfile as updateProfileService,
@@ -27,7 +29,12 @@ interface AuthContextValue {
   user: Profile | null;
   workspace: Workspace | null;
   role: WorkspaceRole | null;
-  login: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
+  login: (
+    email: string,
+    password: string,
+    selectedRole: WorkspaceRole,
+    rememberMe?: boolean
+  ) => Promise<void>;
   logout: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<void>;
@@ -56,6 +63,7 @@ function deriveStatus(session: AuthSessionData | null): AuthStatus {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSessionData | null>(null);
   const [loading, setLoading] = useState(true);
+  const suppressAuthChangeRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -78,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
     const unsubscribe = subscribeToAuthChanges((nextSession) => {
-      if (active) {
+      if (active && !suppressAuthChangeRef.current) {
         setSession(nextSession);
         setLoading(false);
       }
@@ -86,14 +94,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       active = false;
-      unsubscribe();
+      unsubscribe.unsubscribe();
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string, rememberMe = true) => {
-    const nextSession = await signInWithPassword(email, password, rememberMe);
-    setSession(nextSession);
-  }, []);
+  const login = useCallback(
+    async (
+      email: string,
+      password: string,
+      selectedRole: WorkspaceRole,
+      rememberMe = false
+    ) => {
+      suppressAuthChangeRef.current = true;
+      try {
+        const nextSession = await signIn(email, password, rememberMe);
+        if (nextSession.role !== selectedRole) {
+          const message =
+            nextSession.role === 'Member'
+              ? 'This account is a team member account. Please select Team Member to log in.'
+              : 'This account is a creative owner account. Please select Creative Owner to log in.';
+          try {
+            await signOutService();
+          } finally {
+            setSession(null);
+          }
+          throw new AuthError(message);
+        }
+        setSession(nextSession);
+      } finally {
+        suppressAuthChangeRef.current = false;
+      }
+    },
+    []
+  );
 
   const logout = useCallback(async () => {
     await signOutService();
@@ -130,7 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
-      user: session?.user ?? null,
+      user: session?.profile ?? null,
       workspace: session?.workspace ?? null,
       role: session?.role ?? null,
       login,

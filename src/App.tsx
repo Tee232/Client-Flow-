@@ -35,7 +35,7 @@ export default function App() {
           <Route path="/team" element={<TeamPage />} />
 
           {/* Owner-only protected route */}
-          <Route element={<ProtectedRoute requiredRole="Owner" redirectToOnDenied="/team" />}>
+          <Route element={<ProtectedRoute requiredRole="Owner" />}>
             <Route path="/team/invitations/new" element={<InviteMemberPage />} />
           </Route>
 

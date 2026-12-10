@@ -94,7 +94,7 @@ Deno.serve(async (req) => {
   // 3. Verify workspace membership & Owner role in trusted DB records
   const { data: membership, error: membershipError } = await adminClient
     .from('workspace_members')
-    .select('role, workspaces ( name )')
+    .select('workspaces ( name )')
     .eq('workspace_id', workspaceId)
     .eq('user_id', user.id)
     .maybeSingle();
@@ -103,7 +103,13 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'You do not belong to this workspace' }, 403);
   }
 
-  if (membership.role !== 'Owner') {
+  const { data: profile, error: profileError } = await adminClient
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (profileError || profile?.role !== 'owner') {
     return jsonResponse({ error: 'Only Workspace Owners can invite members' }, 403);
   }
 

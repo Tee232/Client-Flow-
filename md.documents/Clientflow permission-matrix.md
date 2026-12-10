@@ -28,10 +28,10 @@ A regular workspace participant. Can view workspace information, update assigned
 | Log in / Reset password | Allowed | Allowed |
 | View dashboard (summaries & deadlines) | Allowed | Allowed |
 | View projects (List & Board views) | Allowed | Allowed |
-| View project details | Allowed | Allowed |
+| View project details | Allowed | Allowed (assigned projects only) |
 | Create projects | Allowed | Denied |
 | Edit all projects | Allowed | Denied |
-| Update assigned projects (permitted fields) | Allowed | Denied (V1 project details are owner-managed except deliverable workflow) |
+| Update project-level fields | Allowed | Denied (V1 project details are Owner-managed except deliverable workflow) |
 | Create/edit/delete milestones | Allowed | Denied |
 | Create/edit/delete deliverables | Allowed | Denied |
 | Assign deliverables to a Team Member | Allowed | Denied |
@@ -41,7 +41,7 @@ A regular workspace participant. Can view workspace information, update assigned
 | Review submitted deliverables (approve/request revision) | Allowed | Denied |
 | Add revision comment when requesting changes | Allowed (required) | Denied |
 | View project health and member progress | Allowed | Allowed |
-| View progress activity history | Allowed | Allowed |
+| View project activity history | Allowed | Denied (Owner-facing audit trail) |
 | Delete projects | Allowed | Denied |
 | View team members | Allowed | Allowed |
 | Invite Team Members | Allowed | Denied |
@@ -84,6 +84,10 @@ Project Progress is a lightweight workflow (milestones + deliverables + review).
 | View revision comments and submission history | Allowed | Allowed |
 | View overall project progress / project health | Allowed | Allowed |
 | View individual member progress | Allowed | Allowed |
+| Report a project blocker | Allowed | Allowed (assigned projects only) |
+| Link blocker to a deliverable | Allowed | Allowed (own assigned deliverables only) |
+| View blocker status | Allowed | Allowed |
+| Resolve a project blocker | Allowed | Denied |
 | Manually override auto-calculated overall progress | Denied (calculated) | Denied |
 
 ## 5. Authorization enforcement

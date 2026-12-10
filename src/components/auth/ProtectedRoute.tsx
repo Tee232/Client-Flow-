@@ -15,7 +15,7 @@ export interface ProtectedRouteProps {
  */
 export function ProtectedRoute({
   requiredRole,
-  redirectToOnDenied = '/team',
+  redirectToOnDenied = '/dashboard',
 }: ProtectedRouteProps) {
   const { status, role, logout } = useAuth();
   const location = useLocation();

@@ -27,11 +27,13 @@ export type DeliverableSubmissionType = 'file' | 'link';
 export type DeliverableReviewDecision = 'Approved' | 'Revision requested';
 
 export type InvitationStatus = 'Pending' | 'Accepted' | 'Expired' | 'Revoked';
+export type DatabaseRole = 'owner' | 'member';
 
 export interface Profile {
   id: string;
   full_name: string;
   email: string;
+  role?: DatabaseRole;
   phone?: string;
   department?: string;
   job_title?: string;
@@ -102,7 +104,9 @@ export type ProjectActivityType =
   | 'deliverable_submitted'
   | 'deliverable_approved'
   | 'deliverable_revision_requested'
-  | 'review_comment';
+  | 'review_comment'
+  | 'blocker_reported'
+  | 'blocker_resolved';
 
 export interface ProjectActivityItem {
   id: string;

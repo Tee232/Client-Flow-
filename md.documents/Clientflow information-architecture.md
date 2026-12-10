@@ -60,9 +60,10 @@ The authenticated application uses a sidebar navigation.
 | Navigation item | Destination | Owner | Team Member |
 |---|---|---|---|
 | Dashboard | `/dashboard` | Visible | Visible |
-| Projects | `/projects` | Visible | Visible |
-| Team | `/team` | Visible | Visible |
-| Account | `/account` | Visible | Visible |
+| Projects | `/projects` | Visible | — |
+| My Projects | `/projects` | — | Visible |
+| Team | `/team` | Visible | — |
+| Account / Profile settings | `/account` | Visible | Visible |
 
 ### Secondary actions
 
@@ -74,9 +75,11 @@ The authenticated application uses a sidebar navigation.
 - Remove Team Members
 
 **Team Member:**
-- View Projects (List & Board views)
-- Update Assigned Projects (permitted fields)
-- View Team Members
+- View only assigned projects (List & Board, search, filters)
+- View project details, team titles, shared deliverables, resources, progress, and activity
+- Update status and submit/resubmit own deliverables only
+- Report blockers against the project or own deliverables
+- View blocker status; resolution is Workspace Owner-only
 
 Team members do not receive invitation or member-management actions. Public registration and workspace onboarding routes are excluded from V1.
 
@@ -166,7 +169,9 @@ Content:
 - Project health (`On Track`, `At Risk`, `Delayed`)
 - Start/Due date
 - Assigned team members
-- Project tabs: `Overview`, `Progress`, `Files & Links`, `Team`, `Activity`
+- Owner tabs: `Overview`, `Progress`, `Files & Links`, `Team`, `Activity`
+- Team Member tabs: `Overview`, `Progress`, `Files & Links`, `Team`
+- The Activity tab is an Owner-facing audit trail and is not available to Team Members.
 
 **Progress tab (new, lightweight V1 workflow):**
 - Milestones list (Owner can create/edit/remove): name, description, target date.
@@ -174,8 +179,9 @@ Content:
 - Individual member progress summary (approved/total assigned deliverables).
 - Owner review actions for submitted deliverables: Approve / Request revision (comment required).
 - Team Member actions for own deliverables: update status and submit/resubmit work (file/link).
+- Team Members can report blockers; Workspace Owners can mark blockers resolved.
 
-Editable project fields/actions follow role permissions (Owner: full project + milestone/deliverable/review control; Assigned Team Member: own deliverable status/submission updates only).
+Editable project fields/actions follow role permissions (Owner: full project + milestone/deliverable/review control; assigned Team Member: own deliverable status/submission and blocker reporting only).
 
 ### 5.5 Team page
 
