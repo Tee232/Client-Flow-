@@ -38,6 +38,8 @@ ClientFlow
     │
     ├── Dashboard (/dashboard)
     │
+    ├── My Deliverables (Team Member only, /my-deliverables)
+    │
     ├── Projects (/projects)
     │   ├── List & Board Views (/projects)
     │   └── Project Details (/projects/:projectId)
@@ -62,6 +64,7 @@ The authenticated application uses a sidebar navigation.
 | Dashboard | `/dashboard` | Visible | Visible |
 | Projects | `/projects` | Visible | — |
 | My Projects | `/projects` | — | Visible |
+| My Deliverables | `/my-deliverables` | — | Visible |
 | Team | `/team` | Visible | — |
 | Account / Profile settings | `/account` | Visible | Visible |
 
@@ -76,6 +79,7 @@ The authenticated application uses a sidebar navigation.
 
 **Team Member:**
 - View only assigned projects (List & Board, search, filters)
+- View, update, and submit only their own assigned deliverables from My Deliverables
 - View project details, team titles, shared deliverables, resources, progress, and activity
 - Update status and submit/resubmit own deliverables only
 - Report blockers against the project or own deliverables
@@ -138,6 +142,20 @@ Content:
 - Project summary cards (Total projects, Active projects, Completed projects, Upcoming deadlines)
 - Recent projects (name, client name, status, progress, due date, assigned member)
 - Upcoming deadlines list
+
+### 5.2b My Deliverables
+
+**Route:** `/my-deliverables` (Team Member only)
+
+Purpose: Provide a focused, cross-project view of the signed-in member's assigned deliverables.
+
+Content:
+- Personal counts by deliverable status.
+- Search and project, status, and deadline filters.
+- Deliverable details, milestone, owner instructions, submissions, feedback, and blockers for the member's assigned work.
+- Status updates, file-reference/link submissions, and blocker reports for the member's own deliverables.
+
+Members cannot assign deliverables, approve work, request revisions, or resolve blockers from this page.
 
 ### 5.3 Projects page
 
@@ -266,6 +284,7 @@ Content:
 | Password Reset (`/reset-password`) | Recovery session | Recovery session |
 | Invitation Acceptance (`/invitations/accept`) | Token-gated | Token-gated |
 | Dashboard (`/dashboard`) | Allowed | Allowed |
+| My Deliverables (`/my-deliverables`) | Denied | Allowed |
 | Projects (`/projects`) | Allowed | Allowed |
 | Project Details (`/projects/:projectId`) | Allowed | Allowed |
 | Team (`/team`) | Allowed | Allowed |

@@ -1,4 +1,4 @@
-import type { WorkspaceMember } from '../../types';
+import type { Invitation, WorkspaceMember } from '../../types';
 import {
   Badge,
   Button,
@@ -22,6 +22,7 @@ import { Edit3, Eye, MoreHorizontal, ShieldCheck, ShieldOff, UserX, Users } from
 
 interface TeamMembersTableProps {
   members: WorkspaceMember[];
+  pendingInvitations: Invitation[];
   totalCount: number;
   currentUserId: string;
   isOwner: boolean;
@@ -41,6 +42,7 @@ function getMemberInitials(fullName: string): string {
 
 export function TeamMembersTable({
   members,
+  pendingInvitations,
   totalCount,
   currentUserId,
   isOwner,
@@ -59,12 +61,16 @@ export function TeamMembersTable({
             {members.length === totalCount
               ? 'Active and deactivated workspace members.'
               : `Showing ${members.length} of ${totalCount} workspace members.`}
+            {pendingInvitations.length > 0 &&
+              ` ${pendingInvitations.length} pending demo invitation${
+                pendingInvitations.length === 1 ? '' : 's'
+              } shown below; manage them in Invitations.`}
           </CardDescription>
         </div>
       </CardHeader>
 
       <CardContent>
-        {members.length === 0 ? (
+        {members.length === 0 && pendingInvitations.length === 0 ? (
           <EmptyState
             icon={<Users className="h-5 w-5" />}
             title="No members match your filters"
@@ -194,6 +200,35 @@ export function TeamMembersTable({
                     </TableRow>
                   );
                 })}
+                {pendingInvitations.map((invitation) => (
+                  <TableRow key={`invitation-${invitation.id}`}>
+                    <TableCell>
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-[var(--color-text-primary)]">
+                          Pending invitation
+                        </p>
+                        <p className="truncate text-xs text-[var(--color-text-muted)]">
+                          Created {new Date(invitation.created_at).toLocaleDateString()}
+                        </p>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-[var(--color-text-secondary)]">
+                      {invitation.email}
+                    </TableCell>
+                    <TableCell>
+                      <Badge tone="neutral">Team Member</Badge>
+                    </TableCell>
+                    <TableCell className="text-[var(--color-text-secondary)]">
+                      {invitation.job_title || '—'}
+                    </TableCell>
+                    <TableCell>
+                      <Badge tone="warning">Pending</Badge>
+                    </TableCell>
+                    <TableCell className="text-right text-xs text-[var(--color-text-muted)]">
+                      Manage in Invitations
+                    </TableCell>
+                  </TableRow>
+                ))}
               </TableBody>
             </Table>
           </TableContainer>

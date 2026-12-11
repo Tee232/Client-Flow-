@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowLeft, CheckCircle2, Mail, Shield } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Shield, UserPlus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/layout';
@@ -31,10 +31,7 @@ export function InviteMemberPage() {
   const [emailError, setEmailError] = useState<string | undefined>();
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [createdResult, setCreatedResult] = useState<{
-    invitation: Invitation;
-    previewAcceptUrl?: string;
-  } | null>(null);
+  const [createdResult, setCreatedResult] = useState<Invitation | null>(null);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -66,18 +63,18 @@ export function InviteMemberPage() {
         email: trimmed,
         requestedRole: 'Member',
       });
-      setCreatedResult(result);
+      setCreatedResult(result.invitation);
       setEmail('');
       pushToast({
-        title: 'Invitation sent',
-        description: `Pending Team Member invitation created for ${result.invitation.email}.`,
+        title: 'Demo invitation created',
+        description: `A Pending demo invitation was saved for ${result.invitation.email}. No email was sent.`,
         variant: 'success',
       });
     } catch (error) {
       setSubmitError(
         error instanceof InvitationError
           ? error.message
-          : 'Unable to send invitation. Please try again.'
+          : 'Unable to create the demo invitation. Please try again.'
       );
     } finally {
       setSubmitting(false);
@@ -97,7 +94,7 @@ export function InviteMemberPage() {
 
         <PageHeader
           title="Invite Member"
-          description={`Invite a new Team Member to join ${workspace?.name ?? 'your workspace'}.`}
+          description={`Create a demo Team Member invitation for ${workspace?.name ?? 'your workspace'}.`}
         />
       </div>
 
@@ -105,9 +102,10 @@ export function InviteMemberPage() {
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>Send workspace invitation</CardTitle>
+              <CardTitle>Create a demo invitation</CardTitle>
               <CardDescription>
-                Only Workspace Owners can invite members. Invitations in V1 grant the Team Member role.
+                Only Workspace Owners can create invitations. This demo is stored in this browser;
+                no email or Supabase invitation record is created.
               </CardDescription>
             </div>
             <Badge tone="primary" icon={<Shield className="h-3.5 w-3.5" />}>
@@ -125,26 +123,15 @@ export function InviteMemberPage() {
                   <div className="flex items-start gap-2">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                     <div>
-                      <p className="font-semibold">Invitation created</p>
+                      <p className="font-semibold">Demo invitation created</p>
                       <p className="mt-0.5">
-                        Sent to <strong>{createdResult.invitation.email}</strong>
+                        <strong>{createdResult.email}</strong> is now listed as Pending. No email
+                        was sent.
                       </p>
                     </div>
                   </div>
-                  <StatusBadge status={createdResult.invitation.status} />
+                  <StatusBadge status={createdResult.status} />
                 </div>
-
-                {createdResult.previewAcceptUrl && (
-                  <p className="pt-1 text-[12px]">
-                    Preview acceptance link:{' '}
-                    <Link
-                      to={createdResult.previewAcceptUrl}
-                      className="font-semibold underline"
-                    >
-                      Open /invitations/accept
-                    </Link>
-                  </p>
-                )}
               </div>
             )}
 
@@ -190,9 +177,9 @@ export function InviteMemberPage() {
                 <Button
                   type="submit"
                   loading={submitting}
-                  leftIcon={<Mail className="h-4 w-4" />}
+                  leftIcon={<UserPlus className="h-4 w-4" />}
                 >
-                  Send invitation
+                  Create demo invitation
                 </Button>
               </div>
             </form>

@@ -6,7 +6,7 @@ import {
   PREDEFINED_PROFESSIONAL_TITLES,
   PROFESSIONAL_TITLE_SELECT_OPTIONS,
 } from './professionalTitles';
-import { CheckCircle2, Copy, Mail } from 'lucide-react';
+import { CheckCircle2, Mail } from 'lucide-react';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -34,9 +34,7 @@ export function InviteMemberDrawer({
   const [titleError, setTitleError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [previewAcceptUrl, setPreviewAcceptUrl] = useState<string | null>(null);
   const [invitedEmail, setInvitedEmail] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!open) {
@@ -47,9 +45,7 @@ export function InviteMemberDrawer({
       setTitleError(null);
       setFormError(null);
       setSubmitting(false);
-      setPreviewAcceptUrl(null);
       setInvitedEmail(null);
-      setCopied(false);
     }
   }, [open]);
 
@@ -85,26 +81,16 @@ export function InviteMemberDrawer({
         actorUserId,
       });
       setInvitedEmail(result.invitation.email);
-      setPreviewAcceptUrl(result.previewAcceptUrl ?? null);
       setEmail('');
       onInvited(result.invitation);
     } catch (err) {
       setFormError(
-        err instanceof InvitationError ? err.message : 'Unable to send invitation right now.',
+        err instanceof InvitationError
+          ? err.message
+          : 'Unable to create the demo invitation right now.',
       );
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const handleCopy = async () => {
-    if (!previewAcceptUrl || !navigator.clipboard) return;
-    try {
-      await navigator.clipboard.writeText(previewAcceptUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard API may be unavailable in restricted contexts
     }
   };
 
@@ -113,7 +99,7 @@ export function InviteMemberDrawer({
       open={open}
       onClose={onClose}
       title="Invite team member"
-      description="Send a workspace invitation to collaborate on ClientFlow projects."
+      description="Create a demo invitation stored in this browser. No email or Supabase invitation record will be created."
       size="xl"
       floating
       footer={
@@ -123,7 +109,7 @@ export function InviteMemberDrawer({
           </Button>
           {!invitedEmail && (
             <Button type="submit" form="invite-member-form" loading={submitting}>
-              Send invitation
+              Create demo invitation
             </Button>
           )}
         </>
@@ -145,30 +131,14 @@ export function InviteMemberDrawer({
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <div className="space-y-1">
                 <p className="text-sm font-semibold text-[var(--color-text-primary)]">
-                  Invitation sent to {invitedEmail}
+                  Demo invitation created for {invitedEmail}
                 </p>
                 <p className="text-xs text-[var(--color-text-secondary)]">
-                  The invitation is valid for 7 days and assigns the Team Member role upon acceptance.
+                  This Pending record is stored in this browser for 7 days. No email is sent and no
+                  Supabase account or invitation record is created.
                 </p>
               </div>
             </div>
-
-            {previewAcceptUrl && (
-              <div className="space-y-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
-                <p className="text-xs font-medium text-[var(--color-text-secondary)]">
-                  Preview acceptance link
-                </p>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 truncate rounded bg-[var(--color-surface-secondary)] px-2 py-1 text-xs text-[var(--color-text-primary)]">
-                    {previewAcceptUrl}
-                  </code>
-                  <Button type="button" variant="secondary" size="sm" onClick={handleCopy}>
-                    <Copy className="h-3.5 w-3.5" />
-                    {copied ? 'Copied' : 'Copy'}
-                  </Button>
-                </div>
-              </div>
-            )}
 
             <Button
               type="button"
@@ -176,8 +146,6 @@ export function InviteMemberDrawer({
               size="sm"
               onClick={() => {
                 setInvitedEmail(null);
-                setPreviewAcceptUrl(null);
-                setCopied(false);
               }}
             >
               Invite another member

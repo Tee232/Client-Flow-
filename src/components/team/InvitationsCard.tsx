@@ -54,7 +54,8 @@ export function InvitationsCard({
         <div>
           <CardTitle>Invitations ({invitations.length})</CardTitle>
           <CardDescription>
-            Track pending, accepted, expired, and revoked invitations. Resend or revoke as needed.
+            Demo invitations are stored in this browser only. They are not emailed or saved in
+            Supabase. Renew or revoke them here.
           </CardDescription>
         </div>
         <div className="w-full sm:w-48">
@@ -73,12 +74,12 @@ export function InvitationsCard({
             icon={<Mail className="h-5 w-5" />}
             title={
               statusFilter === 'All'
-                ? 'No invitations sent yet'
+                ? 'No demo invitations created yet'
                 : `No ${statusFilter.toLowerCase()} invitations`
             }
             description={
               statusFilter === 'All'
-                ? 'Invite a teammate to send a 7-day single-use workspace invitation.'
+                ? 'Create a demo invitation to add a Pending row here. No email will be sent.'
                 : 'Try selecting a different invitation status filter.'
             }
           />
@@ -122,7 +123,7 @@ export function InvitationsCard({
                                 loading={resendingId === inv.id}
                                 onClick={() => onResend(inv)}
                               >
-                                Resend
+                                Renew
                               </Button>
                             )}
                             {canRevoke && (

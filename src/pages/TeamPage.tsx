@@ -48,7 +48,7 @@ export function TeamPage() {
   // Search & filter state
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'All' | WorkspaceRole>('All');
-  const [statusFilter, setStatusFilter] = useState<'All' | MemberStatus>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | MemberStatus>('All');
 
   // Drawer & confirmation states
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -67,18 +67,38 @@ export function TeamPage() {
     if (!workspace || !user || !role) return;
     setLoading(true);
     setError(null);
-    try {
-      const [memberList, invitationList] = await Promise.all([
-        listWorkspaceMembers(workspace.id),
-        isOwner ? listWorkspaceInvitations(workspace.id, role) : Promise.resolve([]),
-      ]);
-      setMembers(memberList);
-      setInvitations(invitationList);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load workspace team.');
-    } finally {
-      setLoading(false);
+    const [memberResult, invitationResult] = await Promise.allSettled([
+      listWorkspaceMembers(workspace.id),
+      isOwner ? listWorkspaceInvitations(workspace.id, role) : Promise.resolve([] as Invitation[]),
+    ]);
+
+    const errors: string[] = [];
+    if (memberResult.status === 'fulfilled') {
+      setMembers(memberResult.value);
+    } else {
+      setMembers([]);
+      errors.push(
+        memberResult.reason instanceof Error
+          ? memberResult.reason.message
+          : 'Unable to load workspace members.'
+      );
     }
+
+    if (invitationResult.status === 'fulfilled') {
+      setInvitations(invitationResult.value);
+    } else {
+      setInvitations([]);
+      errors.push(
+        `Unable to load demo invitations: ${
+          invitationResult.reason instanceof Error
+            ? invitationResult.reason.message
+            : 'Unknown local storage error.'
+        }`
+      );
+    }
+
+    setError(errors.length > 0 ? errors.join(' ') : null);
+    setLoading(false);
   }, [workspace, user, role, isOwner]);
 
   useEffect(() => {
@@ -93,10 +113,24 @@ export function TeamPage() {
       const matchesQuery = !query || name.includes(query) || email.includes(query);
       const matchesRole = roleFilter === 'All' || member.role === roleFilter;
       const memberStatus = member.status ?? 'Active';
-      const matchesStatus = statusFilter === 'All' || memberStatus === statusFilter;
+      const matchesStatus =
+        statusFilter === 'All' ||
+        (statusFilter !== 'Pending' && memberStatus === statusFilter);
       return matchesQuery && matchesRole && matchesStatus;
     });
   }, [members, searchQuery, roleFilter, statusFilter]);
+
+  const filteredInvitations = useMemo(() => {
+    if (!isOwner || (statusFilter !== 'All' && statusFilter !== 'Pending')) return [];
+    if (roleFilter === 'Owner') return [];
+
+    const query = searchQuery.trim().toLowerCase();
+    return invitations.filter(
+      (invitation) =>
+        invitation.status === 'Pending' &&
+        (!query || invitation.email.toLowerCase().includes(query))
+    );
+  }, [invitations, isOwner, roleFilter, searchQuery, statusFilter]);
 
   const resetFilters = () => {
     setSearchQuery('');
@@ -107,8 +141,8 @@ export function TeamPage() {
   const handleInvited = (invitation: Invitation) => {
     setInvitations((prev) => [invitation, ...prev.filter((item) => item.id !== invitation.id)]);
     pushToast({
-      title: 'Invitation sent',
-      description: `An invitation was sent to ${invitation.email}.`,
+      title: 'Demo invitation created',
+      description: `A Pending demo invitation was saved for ${invitation.email}. No email was sent.`,
       variant: 'success',
     });
   };
@@ -205,15 +239,15 @@ export function TeamPage() {
         prev.map((item) => (item.id === invitation.id ? result.invitation : item)),
       );
       pushToast({
-        title: 'Invitation resent',
-        description: `A fresh 7-day invitation was sent to ${invitation.email}.`,
+        title: 'Demo invitation renewed',
+        description: `The Pending invitation for ${invitation.email} is active for another 7 days. No email was sent.`,
         variant: 'success',
       });
     } catch (err) {
       pushToast({
-        title: 'Could not resend invitation',
+        title: 'Could not renew demo invitation',
         description:
-          err instanceof InvitationError ? err.message : 'Unable to resend invitation.',
+          err instanceof InvitationError ? err.message : 'Unable to renew the demo invitation.',
         variant: 'error',
       });
     } finally {
@@ -299,7 +333,9 @@ export function TeamPage() {
             <div className="relative">
               <Input
                 label="Search members"
-                placeholder="Search by name or email..."
+                placeholder={
+                  isOwner ? 'Search members or invitee email...' : 'Search by name or email...'
+                }
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9"
@@ -324,11 +360,14 @@ export function TeamPage() {
             <Select
               label="Status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as 'All' | MemberStatus)}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as 'All' | 'Pending' | MemberStatus)
+              }
               options={[
                 { label: 'All statuses', value: 'All' },
                 { label: 'Active', value: 'Active' },
                 { label: 'Deactivated', value: 'Deactivated' },
+                ...(isOwner ? [{ label: 'Pending', value: 'Pending' }] : []),
               ]}
             />
           </div>
@@ -337,6 +376,7 @@ export function TeamPage() {
 
       <TeamMembersTable
         members={filteredMembers}
+        pendingInvitations={filteredInvitations}
         totalCount={members.length}
         currentUserId={user?.id ?? ''}
         isOwner={isOwner}
@@ -487,7 +527,7 @@ export function TeamPage() {
         title="Revoke invitation"
         description={
           revokeTarget
-            ? `Revoke the pending invitation sent to ${revokeTarget.email}?`
+            ? `Revoke the Pending demo invitation for ${revokeTarget.email}?`
             : undefined
         }
         size="md"
@@ -513,8 +553,8 @@ export function TeamPage() {
         }
       >
         <p className="text-sm text-[var(--color-text-secondary)]">
-          Once revoked, the invitation acceptance link can no longer be used. You can send a new
-          invitation at any time.
+          Revoking removes this demo invitation from Pending status. You can create another demo
+          invitation later.
         </p>
       </Drawer>
     </div>

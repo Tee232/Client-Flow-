@@ -1,9 +1,30 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useMemo } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { vi } from 'vitest';
 import { ToastProvider } from '../components/ui';
-import { AuthProvider } from '../hooks/useAuth';
 import { ThemeProvider } from '../hooks/useTheme';
 import { TeamPage } from './TeamPage';
+
+vi.mock('../lib/supabase', () => ({
+  getSupabaseClient: vi.fn(),
+  isSupabaseConfigured: () => false,
+}));
+
+vi.mock('../hooks/useWorkspace', () => ({
+  useWorkspace: () => {
+    const stored = window.localStorage.getItem('clientflow-preview-auth');
+    return useMemo(() => {
+      const session = stored ? JSON.parse(stored) : null;
+      return {
+        user: session?.user ?? null,
+        workspace: session?.workspace ?? null,
+        role: session?.role ?? null,
+        isLoading: false,
+      };
+    }, [stored]);
+  },
+}));
 
 const SESSION_STORAGE_KEY = 'clientflow-preview-auth';
 const MEMBERS_STORAGE_KEY = 'clientflow-preview-members';
@@ -37,13 +58,11 @@ function renderTeamPage() {
   return render(
     <MemoryRouter initialEntries={['/team']}>
       <ThemeProvider>
-        <AuthProvider>
-          <ToastProvider>
-            <Routes>
-              <Route path="/team" element={<TeamPage />} />
-            </Routes>
-          </ToastProvider>
-        </AuthProvider>
+        <ToastProvider>
+          <Routes>
+            <Route path="/team" element={<TeamPage />} />
+          </Routes>
+        </ToastProvider>
       </ThemeProvider>
     </MemoryRouter>,
   );
@@ -57,14 +76,14 @@ describe('TeamPage', () => {
   it('renders seeded team members, invitations, and Invite member drawer for Owner', async () => {
     setSession('Owner');
 
-    renderTeamPage();
+    const page = renderTeamPage();
 
     expect(await screen.findByText('Workspace members (5)')).toBeInTheDocument();
     expect(screen.getByText('Alex Morgan')).toBeInTheDocument();
     expect(screen.getByText('Jordan Lee')).toBeInTheDocument();
     expect(screen.getByText('Priya Nair')).toBeInTheDocument();
     expect(screen.getByText('Invitations (4)')).toBeInTheDocument();
-    expect(screen.getByText('elena.rostova@clientflow.com')).toBeInTheDocument();
+    expect(screen.getAllByText('elena.rostova@clientflow.com')).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('button', { name: /invite member/i }));
 
@@ -74,12 +93,35 @@ describe('TeamPage', () => {
     fireEvent.change(within(dialog).getByLabelText(/work email address/i), {
       target: { value: 'nina@clientflow.com' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: /send invitation/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /create demo invitation/i }));
 
     expect(
-      await within(dialog).findByText(/invitation sent to nina@clientflow\.com/i),
+      await within(dialog).findByText(/demo invitation created for nina@clientflow\.com/i),
     ).toBeInTheDocument();
     expect(screen.getByText('Invitations (5)')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+
+    const ninaEntries = screen.getAllByText('nina@clientflow.com');
+    expect(ninaEntries).toHaveLength(2);
+    const rosterRow = ninaEntries
+      .map((entry) => entry.closest('tr'))
+      .find((row) => row?.textContent?.includes('Pending invitation'));
+    expect(rosterRow).toBeDefined();
+    expect(within(rosterRow!).getByText('Pending')).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem(INVITATIONS_STORAGE_KEY) || '[]')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ email: 'nina@clientflow.com', status: 'Pending' }),
+      ]),
+    );
+
+    fireEvent.change(screen.getByLabelText(/^status$/i), {
+      target: { value: 'Pending' },
+    });
+    expect(screen.getAllByText('nina@clientflow.com')).toHaveLength(2);
+
+    page.unmount();
+    renderTeamPage();
+    expect(await screen.findAllByText('nina@clientflow.com')).toHaveLength(2);
   });
 
   it('supports searching and filtering members by role and status', async () => {
@@ -137,7 +179,7 @@ describe('TeamPage', () => {
 
     // Deactivate member via row action menu
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Jordan Updated' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Deactivate member' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Deactivate' }));
 
     dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Deactivate team member')).toBeInTheDocument();
@@ -153,7 +195,7 @@ describe('TeamPage', () => {
 
     // Remove member via row action menu
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Jordan Updated' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove member' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
 
     dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove member' }));
@@ -169,10 +211,10 @@ describe('TeamPage', () => {
     renderTeamPage();
     expect(await screen.findByText('Invitations (4)')).toBeInTheDocument();
 
-    // Resend expired invitation
+    // Renew expired demo invitation
     const expiredRow = screen.getByText('sam.keller@clientflow.com').closest('tr');
     expect(expiredRow).not.toBeNull();
-    fireEvent.click(within(expiredRow!).getByRole('button', { name: 'Resend' }));
+    fireEvent.click(within(expiredRow!).getByRole('button', { name: 'Renew' }));
 
     await waitFor(() => {
       const stored = JSON.parse(window.localStorage.getItem(INVITATIONS_STORAGE_KEY) || '[]');
@@ -183,7 +225,10 @@ describe('TeamPage', () => {
     });
 
     // Revoke pending invitation
-    const pendingRow = screen.getByText('elena.rostova@clientflow.com').closest('tr');
+    const pendingRow = screen
+      .getAllByText('elena.rostova@clientflow.com')
+      .map((entry) => entry.closest('tr'))
+      .find((row) => Boolean(row?.querySelector('button')));
     expect(pendingRow).not.toBeNull();
     fireEvent.click(within(pendingRow!).getByRole('button', { name: 'Revoke' }));
 
@@ -206,6 +251,9 @@ describe('TeamPage', () => {
     expect(await screen.findByText('Workspace members (5)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /invite member/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/Invitations \(/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Actions for/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: /Actions for/ })[0]);
+    expect(screen.getByRole('menuitem', { name: 'View' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Remove' })).not.toBeInTheDocument();
   });
 });

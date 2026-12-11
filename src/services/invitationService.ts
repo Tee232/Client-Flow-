@@ -1,5 +1,5 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
-import type { Invitation, InvitationStatus, WorkspaceMember, WorkspaceRole } from '../types';
+import type { Invitation, WorkspaceMember, WorkspaceRole } from '../types';
 
 const PREVIEW_INVITATIONS_KEY = 'clientflow-preview-invitations';
 const PREVIEW_MEMBERS_KEY = 'clientflow-preview-members';
@@ -134,27 +134,55 @@ function getPreviewSeedInvitations(): StoredPreviewInvitation[] {
 }
 
 function readPreviewInvitations(): StoredPreviewInvitation[] {
+  let raw: string | null;
   try {
-    const raw = localStorage.getItem(PREVIEW_INVITATIONS_KEY);
-    if (!raw) {
-      const seeded = getPreviewSeedInvitations();
-      localStorage.setItem(PREVIEW_INVITATIONS_KEY, JSON.stringify(seeded));
-      return seeded;
-    }
-    const parsed = JSON.parse(raw) as StoredPreviewInvitation[];
-    const normalized = parsed.map(normalizeStatus);
-    localStorage.setItem(PREVIEW_INVITATIONS_KEY, JSON.stringify(normalized));
-    return normalized;
-  } catch {
-    return [];
+    raw = localStorage.getItem(PREVIEW_INVITATIONS_KEY);
+  } catch (error) {
+    throw new InvitationError(
+      error instanceof Error
+        ? `Unable to access demo invitation storage: ${error.message}`
+        : 'Unable to access demo invitation storage.',
+      500
+    );
   }
+
+  if (!raw) {
+    const seeded = getPreviewSeedInvitations();
+    writePreviewInvitations(seeded);
+    return seeded;
+  }
+
+  let parsed: StoredPreviewInvitation[];
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!Array.isArray(value)) {
+      throw new Error('Stored invitation data is not a list.');
+    }
+    parsed = value as StoredPreviewInvitation[];
+  } catch (error) {
+    throw new InvitationError(
+      error instanceof Error
+        ? `Unable to read demo invitations from this browser: ${error.message}`
+        : 'Unable to read demo invitations from this browser.',
+      500
+    );
+  }
+
+  const normalized = parsed.map(normalizeStatus);
+  writePreviewInvitations(normalized);
+  return normalized;
 }
 
 function writePreviewInvitations(invitations: StoredPreviewInvitation[]): void {
   try {
     localStorage.setItem(PREVIEW_INVITATIONS_KEY, JSON.stringify(invitations));
-  } catch {
-    // Ignore storage errors
+  } catch (error) {
+    throw new InvitationError(
+      error instanceof Error
+        ? `Unable to save the demo invitation in this browser: ${error.message}`
+        : 'Unable to save the demo invitation in this browser.',
+      500
+    );
   }
 }
 
@@ -190,7 +218,7 @@ async function extractEdgeFunctionError(
 }
 
 /**
- * Lists workspace invitations (Workspace Owner only).
+ * Lists browser-stored demo invitations (Workspace Owner only).
  */
 export async function listWorkspaceInvitations(
   workspaceId: string,
@@ -200,35 +228,13 @@ export async function listWorkspaceInvitations(
     throw new InvitationError('Only Workspace Owners can view workspace invitations.', 403);
   }
 
-  if (!isSupabaseConfigured()) {
-    return readPreviewInvitations()
-      .filter((inv) => inv.workspace_id === workspaceId)
-      .map(stripTokenHash);
-  }
-
-  const supabase = getSupabaseClient();
-  const { data, error } = await supabase
-    .from('invitations')
-    .select('id, workspace_id, email, role, invited_by, status, expires_at, created_at')
-    .eq('workspace_id', workspaceId)
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    throw new InvitationError('Unable to load workspace invitations.', 500);
-  }
-
-  return (data ?? []).map((row) => ({
-    ...row,
-    role: 'Member',
-    status: (row.status === 'Pending' && new Date(row.expires_at) <= new Date()
-      ? 'Expired'
-      : row.status) as InvitationStatus,
-  }));
+  return readPreviewInvitations()
+    .filter((inv) => inv.workspace_id === workspaceId)
+    .map(stripTokenHash);
 }
 
 /**
- * Creates a Team Member invitation (Workspace Owner only).
- * Invokes the `create-invitation` Supabase Edge Function when configured.
+ * Creates a browser-stored demo invitation (Workspace Owner only).
  */
 export async function createInvitation(
   input: CreateInvitationInput
@@ -246,88 +252,64 @@ export async function createInvitation(
     throw new InvitationError('Enter a valid email address.', 400);
   }
 
-  if (!isSupabaseConfigured()) {
-    const membersRaw = localStorage.getItem(PREVIEW_MEMBERS_KEY);
-    if (membersRaw) {
-      const members = JSON.parse(membersRaw) as WorkspaceMember[];
-      const existingMember = members.some(
-        (m) =>
-          m.workspace_id === input.workspaceId &&
-          m.profile?.email.toLowerCase() === normalizedEmail
-      );
-      if (existingMember) {
-        throw new InvitationError('This user is already a workspace member.', 409);
-      }
-    } else if (
-      normalizedEmail === 'owner@clientflow.studio' ||
-      normalizedEmail === 'member@clientflow.studio'
-    ) {
+  const membersRaw = localStorage.getItem(PREVIEW_MEMBERS_KEY);
+  if (membersRaw) {
+    const members = JSON.parse(membersRaw) as WorkspaceMember[];
+    const existingMember = members.some(
+      (m) =>
+        m.workspace_id === input.workspaceId &&
+        m.profile?.email.toLowerCase() === normalizedEmail
+    );
+    if (existingMember) {
       throw new InvitationError('This user is already a workspace member.', 409);
     }
+  } else if (
+    normalizedEmail === 'owner@clientflow.studio' ||
+    normalizedEmail === 'member@clientflow.studio'
+  ) {
+    throw new InvitationError('This user is already a workspace member.', 409);
+  }
 
-    const invitations = readPreviewInvitations();
-    const duplicatePending = invitations.some(
-      (inv) =>
-        inv.workspace_id === input.workspaceId &&
-        inv.email.toLowerCase() === normalizedEmail &&
-        inv.status === 'Pending'
+  const invitations = readPreviewInvitations();
+  const duplicatePending = invitations.some(
+    (inv) =>
+      inv.workspace_id === input.workspaceId &&
+      inv.email.toLowerCase() === normalizedEmail &&
+      inv.status === 'Pending'
+  );
+  if (duplicatePending) {
+    throw new InvitationError(
+      'A pending invitation already exists for this email address.',
+      409
     );
-    if (duplicatePending) {
-      throw new InvitationError(
-        'A pending invitation already exists for this email address.',
-        409
-      );
-    }
-
-    const rawToken = generateToken();
-    const tokenHash = await hashToken(rawToken);
-    const nowIso = new Date().toISOString();
-    const expiresAt = new Date(
-      Date.now() + INVITATION_EXPIRY_DAYS * 24 * 60 * 60 * 1000
-    ).toISOString();
-
-    const stored: StoredPreviewInvitation = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      workspace_id: input.workspaceId,
-      email: normalizedEmail,
-      role: 'Member',
-      job_title: input.jobTitle?.trim() || undefined,
-      invited_by: input.actorUserId,
-      token_hash: tokenHash,
-      workspace_name: 'ClientFlow Studio',
-      status: 'Pending',
-      expires_at: expiresAt,
-      created_at: nowIso,
-    };
-
-    writePreviewInvitations([stored, ...invitations]);
-    return {
-      invitation: stripTokenHash(stored),
-      previewAcceptUrl: `/invitations/accept?token=${encodeURIComponent(rawToken)}`,
-    };
   }
 
-  const supabase = getSupabaseClient();
-  const { data, error } = await supabase.functions.invoke<{
-    invitation?: Invitation;
-    error?: string;
-  }>('create-invitation', {
-    body: {
-      workspaceId: input.workspaceId,
-      email: normalizedEmail,
-      role: 'Member',
-    },
-  });
+  const rawToken = generateToken();
+  const tokenHash = await hashToken(rawToken);
+  const nowIso = new Date().toISOString();
+  const expiresAt = new Date(
+    Date.now() + INVITATION_EXPIRY_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
 
-  if (error || !data?.invitation) {
-    if (error) {
-      const parsed = await extractEdgeFunctionError(error, 'Unable to send invitation.');
-      throw new InvitationError(parsed.message, parsed.statusCode);
-    }
-    throw new InvitationError(data?.error || 'Unable to send invitation.', 400);
-  }
+  const stored: StoredPreviewInvitation = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    workspace_id: input.workspaceId,
+    email: normalizedEmail,
+    role: 'Member',
+    job_title: input.jobTitle?.trim() || undefined,
+    invited_by: input.actorUserId,
+    token_hash: tokenHash,
+    workspace_name: 'ClientFlow Studio',
+    status: 'Pending',
+    expires_at: expiresAt,
+    created_at: nowIso,
+  };
 
-  return { invitation: data.invitation };
+  writePreviewInvitations([stored, ...invitations]);
+  return {
+    invitation: stripTokenHash(stored),
+    previewAcceptUrl: `/invitations/accept?token=${encodeURIComponent(rawToken)}`,
+  };
 }
 
 /**
@@ -346,44 +328,26 @@ export async function revokeInvitation({
     throw new InvitationError('Only Workspace Owners can revoke invitations.', 403);
   }
 
-  if (!isSupabaseConfigured()) {
-    const invitations = readPreviewInvitations();
-    const target = invitations.find(
-      (inv) => inv.id === invitationId && inv.workspace_id === workspaceId
-    );
-    if (!target) {
-      throw new InvitationError('Invitation not found.', 404);
-    }
-    if (target.status !== 'Pending') {
-      throw new InvitationError('Only pending invitations can be revoked.', 400);
-    }
-
-    const updated: StoredPreviewInvitation = { ...target, status: 'Revoked' };
-    writePreviewInvitations(
-      invitations.map((inv) => (inv.id === invitationId ? updated : inv))
-    );
-    return stripTokenHash(updated);
+  const invitations = readPreviewInvitations();
+  const target = invitations.find(
+    (inv) => inv.id === invitationId && inv.workspace_id === workspaceId
+  );
+  if (!target) {
+    throw new InvitationError('Invitation not found.', 404);
+  }
+  if (target.status !== 'Pending') {
+    throw new InvitationError('Only pending invitations can be revoked.', 400);
   }
 
-  const supabase = getSupabaseClient();
-  const { data, error } = await supabase
-    .from('invitations')
-    .update({ status: 'Revoked' })
-    .eq('workspace_id', workspaceId)
-    .eq('id', invitationId)
-    .eq('status', 'Pending')
-    .select('id, workspace_id, email, role, invited_by, status, expires_at, created_at')
-    .single();
-
-  if (error || !data) {
-    throw new InvitationError(error?.message || 'Unable to revoke invitation.', 400);
-  }
-
-  return { ...data, role: 'Member' };
+  const updated: StoredPreviewInvitation = { ...target, status: 'Revoked' };
+  writePreviewInvitations(
+    invitations.map((inv) => (inv.id === invitationId ? updated : inv))
+  );
+  return stripTokenHash(updated);
 }
 
 /**
- * Resends a Pending or Expired invitation with a fresh token and 7-day expiry (Owner only).
+ * Renews a Pending or Expired demo invitation with a 7-day expiry (Owner only).
  */
 export async function resendInvitation({
   workspaceId,
@@ -395,7 +359,7 @@ export async function resendInvitation({
   actorRole: WorkspaceRole;
 }): Promise<CreateInvitationResult> {
   if (actorRole !== 'Owner') {
-    throw new InvitationError('Only Workspace Owners can resend invitations.', 403);
+    throw new InvitationError('Only Workspace Owners can renew demo invitations.', 403);
   }
 
   const invitations = readPreviewInvitations();
@@ -406,11 +370,9 @@ export async function resendInvitation({
     throw new InvitationError('Invitation not found.', 404);
   }
   if (target.status !== 'Pending' && target.status !== 'Expired') {
-    throw new InvitationError('Only pending or expired invitations can be resent.', 400);
+    throw new InvitationError('Only pending or expired demo invitations can be renewed.', 400);
   }
 
-  const rawToken = generateToken();
-  const tokenHash = await hashToken(rawToken);
   const nowIso = new Date().toISOString();
   const expiresAt = new Date(
     Date.now() + INVITATION_EXPIRY_DAYS * 24 * 60 * 60 * 1000
@@ -418,7 +380,6 @@ export async function resendInvitation({
 
   const updated: StoredPreviewInvitation = {
     ...target,
-    token_hash: tokenHash,
     status: 'Pending',
     expires_at: expiresAt,
     created_at: nowIso,
@@ -428,10 +389,7 @@ export async function resendInvitation({
     invitations.map((inv) => (inv.id === invitationId ? updated : inv))
   );
 
-  return {
-    invitation: stripTokenHash(updated),
-    previewAcceptUrl: `/invitations/accept?token=${encodeURIComponent(rawToken)}`,
-  };
+  return { invitation: stripTokenHash(updated) };
 }
 
 /**
@@ -445,14 +403,11 @@ export async function validateInvitationToken(
     throw new InvitationError('Invitation token is missing.', 400);
   }
 
-  if (!isSupabaseConfigured()) {
-    const tokenHash = await hashToken(token);
-    const invitations = readPreviewInvitations();
-    const invite = invitations.find((item) => item.token_hash === tokenHash);
+  const tokenHash = await hashToken(token);
+  const invitations = readPreviewInvitations();
+  const invite = invitations.find((item) => item.token_hash === tokenHash);
 
-    if (!invite) {
-      throw new InvitationError('This invitation link is invalid.', 404);
-    }
+  if (invite) {
     if (invite.status === 'Revoked') {
       throw new InvitationError('This invitation has been revoked by the Workspace Owner.', 410);
     }
@@ -469,6 +424,10 @@ export async function validateInvitationToken(
       workspaceName: invite.workspace_name,
       expiresAt: invite.expires_at,
     };
+  }
+
+  if (!isSupabaseConfigured()) {
+    throw new InvitationError('This invitation link is invalid.', 404);
   }
 
   const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/accept-invitation?token=${encodeURIComponent(token)}`;
@@ -518,12 +477,12 @@ export async function acceptInvitation({
     );
   }
 
-  if (!isSupabaseConfigured()) {
-    const tokenHash = await hashToken(trimmedToken);
-    const invitations = readPreviewInvitations();
-    const invite = invitations.find((item) => item.token_hash === tokenHash);
+  const tokenHash = await hashToken(trimmedToken);
+  const invitations = readPreviewInvitations();
+  const invite = invitations.find((item) => item.token_hash === tokenHash);
 
-    if (!invite || invite.status !== 'Pending') {
+  if (invite) {
+    if (invite.status !== 'Pending') {
       throw new InvitationError('This invitation is no longer valid.', 400);
     }
 
@@ -589,6 +548,10 @@ export async function acceptInvitation({
       workspaceName: invite.workspace_name,
       email: invite.email,
     };
+  }
+
+  if (!isSupabaseConfigured()) {
+    throw new InvitationError('This invitation is no longer valid.', 400);
   }
 
   const supabase = getSupabaseClient();

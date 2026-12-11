@@ -37,6 +37,15 @@ export interface UpdateMemberStatusInput {
   status: MemberStatus;
 }
 
+function isMissingColumnError(error: { code?: string }): boolean {
+  return error.code === '42703' || error.code === 'PGRST204';
+}
+
+function toMemberLoadError(error: { code?: string; message: string }): TeamError {
+  const code = error.code ? ` (${error.code})` : '';
+  return new TeamError(`Failed to load workspace members${code}: ${error.message}`);
+}
+
 function getPreviewSeedMembers(): WorkspaceMember[] {
   return [
     {
@@ -128,6 +137,34 @@ function normalizeMember(member: WorkspaceMember): WorkspaceMember {
   };
 }
 
+interface SupabaseMemberRow {
+  id: string;
+  workspace_id: string;
+  user_id: string;
+  role: string;
+  job_title?: string | null;
+  created_at: string;
+  profiles: Profile | Profile[] | null;
+}
+
+function mapSupabaseMembers(rows: SupabaseMemberRow[]): WorkspaceMember[] {
+  return rows.map((row) => {
+    const profileRecord = Array.isArray(row.profiles)
+      ? row.profiles[0]
+      : row.profiles ?? undefined;
+    return {
+      id: row.id,
+      workspace_id: row.workspace_id,
+      user_id: row.user_id,
+      role: row.role.toLowerCase() === 'owner' ? 'Owner' : 'Member',
+      status: 'Active',
+      job_title: row.job_title ?? undefined,
+      created_at: row.created_at,
+      profile: profileRecord,
+    };
+  });
+}
+
 function readPreviewMembers(): WorkspaceMember[] {
   try {
     const raw = localStorage.getItem(PREVIEW_MEMBERS_KEY);
@@ -161,31 +198,33 @@ export async function listWorkspaceMembers(
   }
 
   const supabase = getSupabaseClient();
-  const { data, error } = await supabase
+  const memberSelect =
+    'id, workspace_id, user_id, role, job_title, created_at, profiles ( id, full_name, email, created_at )';
+  const baseMemberSelect =
+    'id, workspace_id, user_id, role, created_at, profiles ( id, full_name, email, created_at )';
+  const result = await supabase
     .from('workspace_members')
-    .select('id, workspace_id, user_id, role, job_title, created_at, profiles ( id, full_name, email, role, created_at )')
+    .select(memberSelect)
     .eq('workspace_id', workspaceId)
     .order('created_at', { ascending: true });
 
-  if (error) {
-    throw new TeamError('Failed to load workspace members.');
+  if (result.error) {
+    if (!isMissingColumnError(result.error)) {
+      throw toMemberLoadError(result.error);
+    }
+
+    const baseResult = await supabase
+      .from('workspace_members')
+      .select(baseMemberSelect)
+      .eq('workspace_id', workspaceId)
+      .order('created_at', { ascending: true });
+    if (baseResult.error) {
+      throw toMemberLoadError(baseResult.error);
+    }
+    return mapSupabaseMembers((baseResult.data ?? []) as SupabaseMemberRow[]);
   }
 
-  return (data ?? []).map((row) => {
-    const profileRecord = (
-      Array.isArray(row.profiles) ? row.profiles[0] : row.profiles
-    ) as Profile | undefined;
-    return {
-      id: row.id,
-      workspace_id: row.workspace_id,
-      user_id: row.user_id,
-      role: profileRecord?.role === 'owner' ? 'Owner' : 'Member',
-      status: 'Active',
-      job_title: row.job_title ?? undefined,
-      created_at: row.created_at,
-      profile: profileRecord,
-    };
-  });
+  return mapSupabaseMembers((result.data ?? []) as SupabaseMemberRow[]);
 }
 
 /**

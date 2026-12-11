@@ -39,7 +39,7 @@ export function TeamSummaryCards({ members, invitations, isOwner }: TeamSummaryC
     {
       label: 'Pending invitations',
       value: isOwner ? pendingInvitationsCount : 'Restricted',
-      helper: isOwner ? 'Awaiting acceptance' : 'Visible to owners only',
+      helper: isOwner ? 'Demo invitations; no email sent' : 'Visible to owners only',
       icon: Mail,
       accentClass: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
     },

@@ -211,41 +211,27 @@ describe('Stage 7 Security & Permission Matrix Verification', () => {
     ).rejects.toThrow(/Workspace Owners cannot be removed/i);
   });
 
-  it('propagates 403 status and server error from Supabase Edge Function when configured', async () => {
+  it('stores Owner invitations locally without invoking Supabase when configured', async () => {
     vi.spyOn(supabaseModule, 'isSupabaseConfigured').mockReturnValue(true);
-    const mockInvoke = vi.fn().mockResolvedValue({
-      data: null,
-      error: {
-        message: 'Edge Function returned a non-2xx status code',
-        context: new Response(
-          JSON.stringify({ error: 'Only Workspace Owners can invite members' }),
-          { status: 403, headers: { 'Content-Type': 'application/json' } }
-        ),
-      },
-    });
+    const mockInvoke = vi.fn();
     vi.spyOn(supabaseModule, 'getSupabaseClient').mockReturnValue({
       functions: { invoke: mockInvoke },
     } as never);
 
-    await expect(
-      createInvitation({
-        workspaceId: WORKSPACE_A,
-        actorUserId: OWNER_ID,
-        actorRole: 'Owner',
-        email: 'target@agency.com',
-      })
-    ).rejects.toMatchObject({
-      message: 'Only Workspace Owners can invite members',
-      statusCode: 403,
+    const result = await createInvitation({
+      workspaceId: WORKSPACE_A,
+      actorUserId: OWNER_ID,
+      actorRole: 'Owner',
+      email: 'target@agency.com',
     });
 
-    expect(mockInvoke).toHaveBeenCalledWith('create-invitation', {
-      body: {
-        workspaceId: WORKSPACE_A,
-        email: 'target@agency.com',
-        role: 'Member',
-      },
+    expect(result.invitation).toMatchObject({
+      workspace_id: WORKSPACE_A,
+      email: 'target@agency.com',
+      status: 'Pending',
     });
+    expect(localStorage.getItem('clientflow-preview-invitations')).toContain('target@agency.com');
+    expect(mockInvoke).not.toHaveBeenCalled();
   });
 
   it('includes database RLS policies blocking Member invitation access and self-role escalation (AC-18, AC-20)', () => {

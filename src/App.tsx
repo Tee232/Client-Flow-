@@ -9,6 +9,7 @@ import { DesignSystemPage } from './pages/DesignSystemPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { InviteMemberPage } from './pages/InviteMemberPage';
 import { LoginPage } from './pages/LoginPage';
+import { MyDeliverablesPage } from './pages/MyDeliverablesPage';
 import { ProjectDetailsPage } from './pages/ProjectDetailsPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
@@ -33,6 +34,10 @@ export default function App() {
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/projects/:projectId" element={<ProjectDetailsPage />} />
           <Route path="/team" element={<TeamPage />} />
+
+          <Route element={<ProtectedRoute requiredRole="Member" />}>
+            <Route path="/my-deliverables" element={<MyDeliverablesPage />} />
+          </Route>
 
           {/* Owner-only protected route */}
           <Route element={<ProtectedRoute requiredRole="Owner" />}>

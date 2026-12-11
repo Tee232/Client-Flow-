@@ -41,8 +41,11 @@ const MEMBER_PROJECTS_NAV = [
   { to: '/projects', label: 'My Projects', icon: FolderKanban },
 ];
 
+const MEMBER_DELIVERABLES_NAV = [
+  { to: '/my-deliverables', label: 'My Deliverables', icon: ClipboardCheck },
+];
+
 const MEMBER_DISABLED_NAV = [
-  { label: 'My Deliverables', icon: ClipboardCheck },
   { label: 'Notifications', icon: Bell },
 ];
 
@@ -174,6 +177,7 @@ export function Sidebar({
               <>
                 {renderNavLinks([PRIMARY_NAV[0]], isCollapsed)}
                 {renderNavLinks(MEMBER_PROJECTS_NAV, isCollapsed)}
+                {renderNavLinks(MEMBER_DELIVERABLES_NAV, isCollapsed)}
                 <ul className="mt-1 flex flex-col gap-1">
                   {MEMBER_DISABLED_NAV.map((item) => {
                     const Icon = item.icon;

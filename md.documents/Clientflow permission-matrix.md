@@ -27,6 +27,7 @@ A regular workspace participant. Can view workspace information, update assigned
 |---|---|---|
 | Log in / Reset password | Allowed | Allowed |
 | View dashboard (summaries & deadlines) | Allowed | Allowed |
+| Access My Deliverables page (`/my-deliverables`) | Denied | Allowed |
 | View projects (List & Board views) | Allowed | Allowed |
 | View project details | Allowed | Allowed (assigned projects only) |
 | Create projects | Allowed | Denied |

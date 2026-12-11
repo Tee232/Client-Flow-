@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useMemo, type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { vi } from 'vitest';
 import { ProtectedRoute } from '../components/auth/ProtectedRoute';
 import { ToastProvider } from '../components/ui';
 import { AuthProvider } from '../hooks/useAuth';
@@ -8,6 +10,28 @@ import * as invitationService from '../services/invitationService';
 import { AcceptInvitationPage } from './AcceptInvitationPage';
 import { InviteMemberPage } from './InviteMemberPage';
 import { TeamPage } from './TeamPage';
+
+vi.mock('../lib/supabase', () => ({
+  getSupabaseClient: vi.fn(),
+  isSupabaseConfigured: () => false,
+}));
+
+vi.mock('../hooks/useAuth', () => ({
+  AuthProvider: ({ children }: { children: ReactNode }) => children,
+  useAuth: () => {
+    const stored = window.localStorage.getItem('clientflow-preview-auth');
+    return useMemo(() => {
+      const session = stored ? JSON.parse(stored) : null;
+      return {
+        user: session?.user ?? null,
+        workspace: session?.workspace ?? null,
+        role: session?.role ?? null,
+        status: session ? 'authenticated' : 'unauthenticated',
+        logout: vi.fn(),
+      };
+    }, [stored]);
+  },
+}));
 
 function setSession(role: 'Owner' | 'Member') {
   localStorage.setItem(
@@ -71,9 +95,9 @@ describe('Stage 6 Member Invitations & Role Enforcement', () => {
     fireEvent.change(screen.getByLabelText(/Invitee email address/i), {
       target: { value: 'newdesigner@agency.com' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create demo invitation' }));
 
-    expect(await screen.findByText('Invitation created')).toBeInTheDocument();
+    expect(await screen.findAllByText('Demo invitation created')).not.toHaveLength(0);
     expect(screen.getByText('newdesigner@agency.com')).toBeInTheDocument();
     expect(screen.getByText('Pending')).toBeInTheDocument();
   });
@@ -88,14 +112,14 @@ describe('Stage 6 Member Invitations & Role Enforcement', () => {
     fireEvent.change(screen.getByLabelText(/Invitee email address/i), {
       target: { value: 'not-an-email' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create demo invitation' }));
     expect(await screen.findByText('Enter a valid email address.')).toBeInTheDocument();
 
     // Existing member
     fireEvent.change(screen.getByLabelText(/Invitee email address/i), {
       target: { value: 'member@clientflow.studio' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create demo invitation' }));
     expect(
       await screen.findByText('This user is already a workspace member.')
     ).toBeInTheDocument();
@@ -104,13 +128,13 @@ describe('Stage 6 Member Invitations & Role Enforcement', () => {
     fireEvent.change(screen.getByLabelText(/Invitee email address/i), {
       target: { value: 'repeat@agency.com' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
-    expect(await screen.findByText('Invitation created')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create demo invitation' }));
+    expect(await screen.findAllByText('Demo invitation created')).not.toHaveLength(0);
 
     fireEvent.change(screen.getByLabelText(/Invitee email address/i), {
       target: { value: 'repeat@agency.com' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create demo invitation' }));
     expect(
       await screen.findByText(
         'A pending invitation already exists for this email address.'
@@ -130,9 +154,12 @@ describe('Stage 6 Member Invitations & Role Enforcement', () => {
     renderInvitationRoutes('/team');
 
     expect(await screen.findByText('Invitations (5)')).toBeInTheDocument();
-    expect(screen.getByText('pending@agency.com')).toBeInTheDocument();
+    expect(screen.getAllByText('pending@agency.com')).toHaveLength(2);
 
-    const pendingRow = screen.getByText('pending@agency.com').closest('tr');
+    const pendingRow = screen
+      .getAllByText('pending@agency.com')
+      .map((entry) => entry.closest('tr'))
+      .find((row) => Boolean(row?.querySelector('button')));
     expect(pendingRow).not.toBeNull();
     const revokeBtn = Array.from(pendingRow!.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Revoke')
