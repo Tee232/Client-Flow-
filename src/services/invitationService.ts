@@ -1,9 +1,11 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
+import { getCurrentSession } from './authService';
 import type { Invitation, WorkspaceMember, WorkspaceRole } from '../types';
 
 const PREVIEW_INVITATIONS_KEY = 'clientflow-preview-invitations';
 const PREVIEW_MEMBERS_KEY = 'clientflow-preview-members';
 const PREVIEW_ACCEPTED_USERS_KEY = 'clientflow-preview-accepted-users';
+const PREVIEW_AUTH_KEY = 'clientflow-preview-auth';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const INVITATION_EXPIRY_DAYS = 7;
 
@@ -41,6 +43,68 @@ export interface InvitationPreviewDetails {
 interface StoredPreviewInvitation extends Invitation {
   token_hash: string;
   workspace_name: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function throwInvitationUnauthorized(): never {
+  throw new InvitationError('Only Workspace Owners can invite members.', 403);
+}
+
+async function verifyInvitationOwner(input: CreateInvitationInput): Promise<void> {
+  if (isSupabaseConfigured()) {
+    let session: Awaited<ReturnType<typeof getCurrentSession>>;
+    try {
+      session = await getCurrentSession();
+    } catch {
+      throwInvitationUnauthorized();
+    }
+
+    if (
+      !session ||
+      !session.hasActiveMembership ||
+      session.role !== 'Owner' ||
+      session.userId !== input.actorUserId ||
+      session.workspace?.id !== input.workspaceId ||
+      input.actorRole !== session.role
+    ) {
+      throwInvitationUnauthorized();
+    }
+    return;
+  }
+
+  let rawSession: string | null;
+  try {
+    rawSession =
+      window.sessionStorage.getItem(PREVIEW_AUTH_KEY) ??
+      window.localStorage.getItem(PREVIEW_AUTH_KEY);
+  } catch {
+    throwInvitationUnauthorized();
+  }
+
+  if (!rawSession) throwInvitationUnauthorized();
+
+  let session: unknown;
+  try {
+    session = JSON.parse(rawSession);
+  } catch {
+    throwInvitationUnauthorized();
+  }
+
+  if (
+    !isRecord(session) ||
+    !isRecord(session.user) ||
+    !isRecord(session.workspace) ||
+    session.hasActiveMembership !== true ||
+    session.role !== 'Owner' ||
+    session.user.id !== input.actorUserId ||
+    session.workspace.id !== input.workspaceId ||
+    input.actorRole !== session.role
+  ) {
+    throwInvitationUnauthorized();
+  }
 }
 
 async function hashToken(rawToken: string): Promise<string> {
@@ -239,9 +303,7 @@ export async function listWorkspaceInvitations(
 export async function createInvitation(
   input: CreateInvitationInput
 ): Promise<CreateInvitationResult> {
-  if (input.actorRole !== 'Owner') {
-    throw new InvitationError('Only Workspace Owners can invite members.', 403);
-  }
+  await verifyInvitationOwner(input);
 
   if (input.requestedRole && input.requestedRole !== 'Member') {
     throw new InvitationError('V1 invitations are restricted to Team Members only.', 400);

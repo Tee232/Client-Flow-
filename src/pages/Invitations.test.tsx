@@ -83,6 +83,7 @@ function renderInvitationRoutes(initialRoute: string) {
 describe('Stage 6 Member Invitations & Role Enforcement', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it('allows Owner to create a Team Member invitation on /team/invitations/new (AC-11, AC-12)', async () => {
@@ -100,6 +101,9 @@ describe('Stage 6 Member Invitations & Role Enforcement', () => {
     expect(await screen.findAllByText('Demo invitation created')).not.toHaveLength(0);
     expect(screen.getByText('newdesigner@agency.com')).toBeInTheDocument();
     expect(screen.getByText('Pending')).toBeInTheDocument();
+    expect(localStorage.getItem('clientflow-preview-invitations')).toContain(
+      'newdesigner@agency.com'
+    );
   });
 
   it('rejects invalid email and duplicate member or pending invitations (AC-13, AC-14)', async () => {
@@ -185,10 +189,13 @@ describe('Stage 6 Member Invitations & Role Enforcement', () => {
       invitationService.createInvitation({
         workspaceId: '00000000-0000-0000-0000-000000000001',
         actorUserId: '00000000-0000-0000-0000-000000000102',
-        actorRole: 'Member',
+        actorRole: 'Owner',
         email: 'hacker@agency.com',
       })
     ).rejects.toThrow(/Only Workspace Owners can invite members/i);
+
+    expect(localStorage.getItem('clientflow-preview-invitations')).toBeNull();
+    expect(screen.queryByText('hacker@agency.com')).not.toBeInTheDocument();
 
     await expect(
       invitationService.listWorkspaceInvitations(
@@ -198,7 +205,34 @@ describe('Stage 6 Member Invitations & Role Enforcement', () => {
     ).rejects.toThrow(/Only Workspace Owners can view workspace invitations/i);
   });
 
+  it('denies invitation creation when the current role is missing or invalid', async () => {
+    for (const role of [undefined, 'Administrator']) {
+      setSession('Owner');
+      const session = JSON.parse(localStorage.getItem('clientflow-preview-auth')!);
+      if (role === undefined) {
+        delete session.role;
+      } else {
+        session.role = role;
+      }
+      localStorage.setItem('clientflow-preview-auth', JSON.stringify(session));
+
+      await expect(
+        invitationService.createInvitation({
+          workspaceId: '00000000-0000-0000-0000-000000000001',
+          actorUserId: '00000000-0000-0000-0000-000000000101',
+          actorRole: 'Owner',
+          email: 'unverified@agency.com',
+        })
+      ).rejects.toMatchObject({ statusCode: 403 });
+      expect(localStorage.getItem('clientflow-preview-invitations')).toBeNull();
+
+      localStorage.clear();
+      sessionStorage.clear();
+    }
+  });
+
   it('validates and accepts a valid invitation at /invitations/accept (AC-14c) and rejects revoked tokens (AC-14d)', async () => {
+    setSession('Owner');
     const result = await invitationService.createInvitation({
       workspaceId: '00000000-0000-0000-0000-000000000001',
       actorUserId: '00000000-0000-0000-0000-000000000101',

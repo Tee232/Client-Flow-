@@ -6,6 +6,7 @@ import { ToastProvider } from '../components/ui';
 import { AuthProvider } from '../hooks/useAuth';
 import { ThemeProvider } from '../hooks/useTheme';
 import * as supabaseModule from '../lib/supabase';
+import * as authService from '../services/authService';
 import {
   InvitationError,
   createInvitation,
@@ -74,6 +75,7 @@ describe('Stage 7 Security & Permission Matrix Verification', () => {
     localStorage.clear();
     sessionStorage.clear();
     vi.restoreAllMocks();
+    vi.spyOn(supabaseModule, 'isSupabaseConfigured').mockReturnValue(false);
   });
 
   it('redirects unauthenticated requests across all protected routes to /login (AC-03)', async () => {
@@ -107,14 +109,17 @@ describe('Stage 7 Security & Permission Matrix Verification', () => {
   });
 
   it('rejects Team Member invitation operations at service level with 403 (AC-17)', async () => {
+    setStoredSession('Member');
     await expect(
       createInvitation({
         workspaceId: WORKSPACE_A,
         actorUserId: MEMBER_ID,
-        actorRole: 'Member',
+        actorRole: 'Owner',
         email: 'teammate@agency.com',
       })
     ).rejects.toMatchObject({ statusCode: 403 });
+    expect(localStorage.getItem('clientflow-preview-invitations')).toBeNull();
+    expect(sessionStorage.getItem('clientflow-preview-invitations')).toBeNull();
 
     await expect(
       listWorkspaceInvitations(WORKSPACE_A, 'Member')
@@ -130,6 +135,7 @@ describe('Stage 7 Security & Permission Matrix Verification', () => {
   });
 
   it('enforces V1 Member-only invitation role constraint even for Owners', async () => {
+    setStoredSession('Owner');
     await expect(
       createInvitation({
         workspaceId: WORKSPACE_A,
@@ -142,6 +148,7 @@ describe('Stage 7 Security & Permission Matrix Verification', () => {
   });
 
   it('stores only hashed tokens and never exposes raw tokens in invitation records', async () => {
+    setStoredSession('Owner');
     const result = await createInvitation({
       workspaceId: WORKSPACE_A,
       actorUserId: OWNER_ID,
@@ -212,7 +219,26 @@ describe('Stage 7 Security & Permission Matrix Verification', () => {
   });
 
   it('stores Owner invitations locally without invoking Supabase when configured', async () => {
+    setStoredSession('Owner');
     vi.spyOn(supabaseModule, 'isSupabaseConfigured').mockReturnValue(true);
+    vi.spyOn(authService, 'getCurrentSession').mockResolvedValue({
+      userId: OWNER_ID,
+      email: 'owner@clientflow.studio',
+      role: 'Owner',
+      profile: {
+        id: OWNER_ID,
+        full_name: 'Alex Morgan',
+        email: 'owner@clientflow.studio',
+        role: 'owner',
+        created_at: '2026-01-01T00:00:00.000Z',
+      },
+      workspace: {
+        id: WORKSPACE_A,
+        name: 'ClientFlow Studio',
+        created_at: '2026-01-01T00:00:00.000Z',
+      },
+      hasActiveMembership: true,
+    });
     const mockInvoke = vi.fn();
     vi.spyOn(supabaseModule, 'getSupabaseClient').mockReturnValue({
       functions: { invoke: mockInvoke },
